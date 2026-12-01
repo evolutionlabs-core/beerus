@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/config"
@@ -129,17 +130,11 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 		web.WriteJSON(w, http.StatusOK, bz)
 	}))
 	mux.HandleFunc("GET /business/v1/accounts", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
-		acc, err := bk.Bank.L.AccountByNUBAN(r.Context(), bz.PoolNUBAN)
+		pool, err := poolAccount(r.Context(), bk, bz)
 		if err != nil {
 			s.Error(w, r, err)
 			return
 		}
-		bal, err := bk.Bank.L.Balance(r.Context(), acc.Code)
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		pool := businessAccount{AccountNumber: acc.NUBAN, Name: acc.Name, Kind: poolKind, Status: acc.Status, Currency: acc.Currency, Balance: bal}
 		web.WriteJSON(w, http.StatusOK, web.ListPage([]businessAccount{pool}, ""))
 	}))
 	mux.HandleFunc("GET /business/v1/banks", authed(func(w http.ResponseWriter, r *http.Request, _ Book, _ bank.Business) {
@@ -157,17 +152,12 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", "account_number must have 10 digits.")
 			return
 		}
-		to, err := bankByCode(r.Context(), dir, q.Get("bank_code"))
+		res, err := businessNameEnquiry(r.Context(), dir, bk, q.Get("bank_code"), nuban)
 		if err != nil {
 			s.Error(w, r, err)
 			return
 		}
-		name, err := bk.Send.NameEnquiry(r.Context(), to.id, nuban)
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		web.WriteJSON(w, http.StatusOK, nameEnquiryResult{BankCode: to.Code, BankName: to.Name, AccountNumber: nuban, AccountName: name})
+		web.WriteJSON(w, http.StatusOK, res)
 	}))
 	mux.HandleFunc("POST /business/v1/transfers/quote", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
 		var req quoteRequest
@@ -175,12 +165,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"bank_code":"BANK_CODE","account_number":"ACCOUNT_NUMBER","amount_minor":2500000}.`)
 			return
 		}
-		to, err := bankByCode(r.Context(), dir, req.BankCode)
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		res, err := bk.Send.Quote(r.Context(), control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration})
+		res, err := businessQuote(r.Context(), dir, bk, bz, req)
 		s.transferReply(w, r, res, err)
 	}))
 	mux.HandleFunc("POST /business/v1/transfers", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
@@ -194,64 +179,19 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"bank_code":"BANK_CODE","account_number":"ACCOUNT_NUMBER","amount_minor":2500000,"narration":"NARRATION"}.`)
 			return
 		}
-		to, err := bankByCode(r.Context(), dir, req.BankCode)
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		send := control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration, Key: businessKey(bz, ref)}
-		if err := CheckRequest(send); err != nil {
-			s.transferReply(w, r, control.TransferResult{}, err)
-			return
-		}
-		claim := bank.BusinessTransfer{Reference: ref, ToBank: to.id, ToNUBAN: req.AccountNumber, Amount: req.Amount, Narration: req.Narration}
-		if err := bk.Bank.ClaimReference(r.Context(), bz.ID, claim, s.Clock.Now()); err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		res, err := bk.Send.Transfer(r.Context(), send)
+		res, err := businessSend(r.Context(), dir, bk, bz, ref, req, s.Clock.Now())
 		s.transferReply(w, r, res, err)
 	}))
 	mux.HandleFunc("GET /business/v1/transfers/{reference}", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
-		ref := r.PathValue("reference")
-		t, err := bk.Bank.BusinessTransfer(r.Context(), bz.ID, ref)
-		if errors.Is(err, bank.ErrUnknownTransfer) {
+		st, err := businessTransferStatus(r.Context(), id, bk, bz, r.PathValue("reference"))
+		switch {
+		case errors.Is(err, bank.ErrUnknownTransfer):
 			web.WriteError(w, r, http.StatusNotFound, "not_found", "No transfer has that reference.")
-			return
-		}
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		key := businessKey(bz, ref)
-		if t.ToBank == id {
-			posted, err := bk.Bank.HasOwnTransfer(r.Context(), key)
-			if err != nil {
-				s.Error(w, r, err)
-				return
-			}
-			st := transferStatus{Reference: ref, Kind: "internal", Status: nip.Failed, ResponseCode: nip.SystemError}
-			if posted {
-				st.Status, st.ResponseCode = nip.Success, nip.OK
-			}
+		case err != nil:
+			s.statusError(w, r, st.SessionID, err)
+		default:
 			web.WriteJSON(w, http.StatusOK, st)
-			return
 		}
-		prior, found, err := bk.Bank.PriorNIPSend(r.Context(), sendKeyPrefix+key)
-		if err != nil {
-			s.Error(w, r, err)
-			return
-		}
-		if !found {
-			web.WriteJSON(w, http.StatusOK, refusedStatus(ref, ""))
-			return
-		}
-		sess, err := bk.Send.StatusQuery(r.Context(), prior.SessionID)
-		if errors.Is(err, ErrSendRefused) || errors.Is(err, control.ErrNoSend) {
-			web.WriteJSON(w, http.StatusOK, refusedStatus(ref, prior.SessionID))
-			return
-		}
-		s.statusReply(w, r, prior.SessionID, sess, err, func(sess control.NIPSession) any { return nipStatus(ref, sess) })
 	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
@@ -261,6 +201,53 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 
 func businessKey(bz bank.Business, ref string) string {
 	return "biz:" + bz.ID + ":" + ref
+}
+
+func businessSend(ctx context.Context, dir Host, bk Book, bz bank.Business, ref string, req quoteRequest, at time.Time) (control.TransferResult, error) {
+	to, err := bankByCode(ctx, dir, req.BankCode)
+	if err != nil {
+		return control.TransferResult{}, err
+	}
+	send := control.TransferRequest{FromBank: dir.Bank().ID, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration, Key: businessKey(bz, ref)}
+	if err := CheckRequest(send); err != nil {
+		return control.TransferResult{}, err
+	}
+	claim := bank.BusinessTransfer{Reference: ref, ToBank: to.id, ToNUBAN: req.AccountNumber, Amount: req.Amount, Narration: req.Narration}
+	if err := bk.Bank.ClaimReference(ctx, bz.ID, claim, at); err != nil {
+		return control.TransferResult{}, err
+	}
+	return bk.Send.Transfer(ctx, send)
+}
+
+func businessTransferStatus(ctx context.Context, own string, bk Book, bz bank.Business, ref string) (transferStatus, error) {
+	t, err := bk.Bank.BusinessTransfer(ctx, bz.ID, ref)
+	if err != nil {
+		return transferStatus{}, err
+	}
+	key := businessKey(bz, ref)
+	if t.ToBank == own {
+		posted, err := bk.Bank.HasOwnTransfer(ctx, key)
+		if err != nil {
+			return transferStatus{}, err
+		}
+		st := transferStatus{Reference: ref, Kind: "internal", Status: nip.Failed, ResponseCode: nip.SystemError}
+		if posted {
+			st.Status, st.ResponseCode = nip.Success, nip.OK
+		}
+		return st, nil
+	}
+	prior, found, err := bk.Bank.PriorNIPSend(ctx, sendKeyPrefix+key)
+	if err != nil || !found {
+		return refusedStatus(ref, ""), err
+	}
+	sess, err := bk.Send.StatusQuery(ctx, prior.SessionID)
+	switch {
+	case errors.Is(err, ErrSendRefused), errors.Is(err, control.ErrNoSend):
+		return refusedStatus(ref, prior.SessionID), nil
+	case err != nil:
+		return transferStatus{SessionID: prior.SessionID}, err
+	}
+	return nipStatus(ref, sess), nil
 }
 
 func nipStatus(ref string, sess control.NIPSession) transferStatus {
@@ -276,6 +263,38 @@ func nipStatus(ref string, sess control.NIPSession) transferStatus {
 
 func refusedStatus(ref, sid string) transferStatus {
 	return transferStatus{Reference: ref, Kind: "nip", SessionID: sid, Status: nip.Failed, ResponseCode: nip.SystemError}
+}
+
+func poolAccount(ctx context.Context, bk Book, bz bank.Business) (businessAccount, error) {
+	acc, err := bk.Bank.L.AccountByNUBAN(ctx, bz.PoolNUBAN)
+	if err != nil {
+		return businessAccount{}, err
+	}
+	bal, err := bk.Bank.L.Balance(ctx, acc.Code)
+	if err != nil {
+		return businessAccount{}, err
+	}
+	return businessAccount{AccountNumber: acc.NUBAN, Name: acc.Name, Kind: poolKind, Status: acc.Status, Currency: acc.Currency, Balance: bal}, nil
+}
+
+func businessNameEnquiry(ctx context.Context, dir Host, bk Book, code, nuban string) (nameEnquiryResult, error) {
+	to, err := bankByCode(ctx, dir, code)
+	if err != nil {
+		return nameEnquiryResult{}, err
+	}
+	name, err := bk.Send.NameEnquiry(ctx, to.id, nuban)
+	if err != nil {
+		return nameEnquiryResult{}, err
+	}
+	return nameEnquiryResult{BankCode: to.Code, BankName: to.Name, AccountNumber: nuban, AccountName: name}, nil
+}
+
+func businessQuote(ctx context.Context, dir Host, bk Book, bz bank.Business, req quoteRequest) (control.TransferResult, error) {
+	to, err := bankByCode(ctx, dir, req.BankCode)
+	if err != nil {
+		return control.TransferResult{}, err
+	}
+	return bk.Send.Quote(ctx, control.TransferRequest{FromBank: dir.Bank().ID, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration})
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request) {
