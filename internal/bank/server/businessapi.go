@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
+	"github.com/evolutionlabs-core/beerus/internal/bank/ledger"
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/control"
 	"github.com/evolutionlabs-core/beerus/internal/nip"
@@ -52,6 +54,18 @@ type quoteRequest struct {
 	Amount        int64  `json:"amount_minor"`
 	Narration     string `json:"narration"`
 }
+
+type TransferStatus struct {
+	Reference    string `json:"reference"`
+	Kind         string `json:"kind"`
+	SessionID    string `json:"session_id,omitempty"`
+	Status       string `json:"status"`
+	ResponseCode string `json:"response_code"`
+}
+
+var referencePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+const badReference = "An Idempotency-Key of 1 to 64 letters, digits, - or _ is required."
 
 type businessHandler func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business)
 
@@ -176,10 +190,90 @@ func (s *Banking) BusinessAPI(dir directory) http.Handler {
 		res, err := bk.Send.Quote(r.Context(), control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration})
 		s.transferReply(w, r, res, err)
 	}))
+	mux.HandleFunc("POST /business/v1/transfers", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		ref := r.Header.Get("Idempotency-Key")
+		if !referencePattern.MatchString(ref) {
+			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", badReference)
+			return
+		}
+		var req quoteRequest
+		if err := web.DecodeBody(r, &req); err != nil {
+			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"bank_code":"BANK_CODE","account_number":"ACCOUNT_NUMBER","amount_minor":2500000,"narration":"NARRATION"}.`)
+			return
+		}
+		to, err := bankByCode(r.Context(), dir, req.BankCode)
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		key := businessKey(bz, ref)
+		if taken, err := otherPathTaken(r.Context(), bk.Bank, key, to.id == id); err != nil || taken {
+			if err == nil {
+				err = ledger.ErrIdempotency
+			}
+			s.Error(w, r, err)
+			return
+		}
+		res, err := bk.Send.Transfer(r.Context(), control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration, Key: key})
+		s.transferReply(w, r, res, err)
+	}))
+	mux.HandleFunc("GET /business/v1/transfers/{reference}", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		ref := r.PathValue("reference")
+		key := businessKey(bz, ref)
+		prior, found, err := bk.Bank.PriorNIPSend(r.Context(), sendKeyPrefix+key)
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		if found {
+			sess, err := bk.Send.StatusQuery(r.Context(), prior.SessionID)
+			if errors.Is(err, ErrSendRefused) {
+				web.WriteJSON(w, http.StatusOK, nipStatus(ref, sess))
+				return
+			}
+			s.statusReply(w, r, prior.SessionID, sess, err, func(sess control.NIPSession) any { return nipStatus(ref, sess) })
+			return
+		}
+		own, err := bk.Bank.HasOwnTransfer(r.Context(), key)
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		if !own {
+			web.WriteError(w, r, http.StatusNotFound, "not_found", "No transfer has that reference.")
+			return
+		}
+		web.WriteJSON(w, http.StatusOK, TransferStatus{Reference: ref, Kind: "internal", Status: nip.Success, ResponseCode: nip.OK})
+	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
 	})
 	return web.WithRequestID(mux)
+}
+
+func businessKey(bz bank.Business, ref string) string {
+	return "biz:" + bz.ID + ":" + ref
+}
+
+func otherPathTaken(ctx context.Context, b *bank.Bank, key string, sameBank bool) (bool, error) {
+	if sameBank {
+		_, found, err := b.PriorNIPSend(ctx, sendKeyPrefix+key)
+		return found, err
+	}
+	return b.HasOwnTransfer(ctx, key)
+}
+
+func nipStatus(ref string, sess control.NIPSession) TransferStatus {
+	st := TransferStatus{Reference: ref, Kind: "nip", SessionID: sess.ID, ResponseCode: sess.Status}
+	switch sess.Status {
+	case sessionOK:
+		st.Status = nip.Success
+	case sessionOpen:
+		st.Status = nip.Pending
+	default:
+		st.Status = nip.Failed
+	}
+	return st
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request) {

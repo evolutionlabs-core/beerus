@@ -98,6 +98,10 @@ func (s *Banking) HandleStatusQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, err := send.StatusQuery(r.Context(), sid)
+	s.statusReply(w, r, sid, sess, err, func(sess control.NIPSession) any { return sess })
+}
+
+func (s *Banking) statusReply(w http.ResponseWriter, r *http.Request, sid string, sess control.NIPSession, err error, view func(control.NIPSession) any) {
 	var peer *control.PeerError
 	var away *control.UnavailableError
 	switch {
@@ -111,6 +115,6 @@ func (s *Banking) HandleStatusQuery(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.Error(w, r, err)
 	default:
-		web.WriteJSON(w, http.StatusOK, sess)
+		web.WriteJSON(w, http.StatusOK, view(sess))
 	}
 }
