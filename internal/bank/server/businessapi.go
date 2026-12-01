@@ -49,7 +49,7 @@ type quoteRequest struct {
 	Narration     string `json:"narration"`
 }
 
-type TransferStatus struct {
+type transferStatus struct {
 	Reference    string `json:"reference"`
 	Kind         string `json:"kind"`
 	SessionID    string `json:"session_id,omitempty"`
@@ -237,7 +237,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			web.WriteError(w, r, http.StatusNotFound, "not_found", "No transfer has that reference.")
 			return
 		}
-		web.WriteJSON(w, http.StatusOK, TransferStatus{Reference: ref, Kind: "internal", Status: nip.Success, ResponseCode: nip.OK})
+		web.WriteJSON(w, http.StatusOK, transferStatus{Reference: ref, Kind: "internal", Status: nip.Success, ResponseCode: nip.OK})
 	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
@@ -257,8 +257,8 @@ func otherPathTaken(ctx context.Context, b *bank.Bank, key string, sameBank bool
 	return b.HasOwnTransfer(ctx, key)
 }
 
-func nipStatus(ref string, sess control.NIPSession) TransferStatus {
-	st := TransferStatus{Reference: ref, Kind: "nip", SessionID: sess.ID, ResponseCode: sess.Status}
+func nipStatus(ref string, sess control.NIPSession) transferStatus {
+	st := transferStatus{Reference: ref, Kind: "nip", SessionID: sess.ID, ResponseCode: sess.Status}
 	switch sess.Status {
 	case sessionOK:
 		st.Status = nip.Success
@@ -270,8 +270,8 @@ func nipStatus(ref string, sess control.NIPSession) TransferStatus {
 	return st
 }
 
-func refusedStatus(ref, sid string) TransferStatus {
-	return TransferStatus{Reference: ref, Kind: "nip", SessionID: sid, Status: nip.Failed, ResponseCode: nip.SystemError}
+func refusedStatus(ref, sid string) transferStatus {
+	return transferStatus{Reference: ref, Kind: "nip", SessionID: sid, Status: nip.Failed, ResponseCode: nip.SystemError}
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request) {
