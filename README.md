@@ -19,6 +19,7 @@ Beerus is a local sandbox of Nigeria's banking system. It runs banks, the NIBSS 
 - [Usage](#usage)
   - [Banks](#banks)
   - [Customers and accounts](#customers-and-accounts)
+  - [Businesses](#businesses)
   - [Cash](#cash)
   - [Transfers](#transfers)
   - [Settlement](#settlement)
@@ -109,6 +110,20 @@ beerus account open --bank bank-a --customer CUSTOMER_ID --type current
 beerus customers --bank bank-a
 beerus accounts --bank bank-a
 ```
+
+### Businesses
+
+Add a fintech that banks through a sponsor bank. It gets a pool account at the bank and a key for the business API. A bank with active businesses can't be closed.
+
+```bash
+beerus business add --bank bank-a --name APP_NAME
+beerus business list --bank bank-a
+beerus business rekey BUSINESS_ID --bank bank-a
+beerus business remove BUSINESS_ID --bank bank-a
+curl -H "Authorization: Bearer BUSINESS_KEY" http://bank-a.localhost:PORT/business/v1/business
+```
+
+The key is shown once. A pool account has no daily limit. Remove works only when the pool account is empty.
 
 ### Cash
 

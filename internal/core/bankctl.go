@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/evolutionlabs-core/beerus/internal/control"
@@ -13,12 +14,14 @@ import (
 )
 
 const (
-	bankAway      = "%s is not running or cannot be reached. Run beerus get banks to see its state, then try again."
-	bankPage      = control.MaxPage
-	bankAccounts  = "/v1/accounts"
-	bankCustomers = "/v1/customers"
-	bankPayouts   = "/v1/closure-payouts"
-	bankBookRoot  = "/v1/books/"
+	bankAway       = "%s is not running or cannot be reached. Run beerus get banks to see its state, then try again."
+	bankPage       = control.MaxPage
+	bankAccounts   = "/v1/accounts"
+	bankCustomers  = "/v1/customers"
+	bankBusinesses = "/v1/businesses"
+	businessActive = "active"
+	bankPayouts    = "/v1/closure-payouts"
+	bankBookRoot   = "/v1/books/"
 )
 
 type bankNotReadyError struct {
@@ -46,6 +49,7 @@ func (e *bankDownError) Unwrap() error {
 type bankBooks interface {
 	customers(ctx context.Context) ([]Customer, error)
 	customersByBVN(ctx context.Context, bvn string) ([]Customer, error)
+	activeBusinesses(ctx context.Context) (int, error)
 	createCustomer(ctx context.Context, key string, c Customer) (Customer, error)
 	accounts(ctx context.Context, customer string, limit int, cursor string) ([]control.AccountJSON, string, error)
 	account(ctx context.Context, nuban string) (control.AccountJSON, error)
@@ -131,6 +135,11 @@ func (c *bankAdmin) customers(ctx context.Context) ([]Customer, error) {
 
 func (c *bankAdmin) customersByBVN(ctx context.Context, bvn string) ([]Customer, error) {
 	return listAll[Customer](ctx, c, bankCustomers, url.Values{"bvn": {bvn}})
+}
+
+func (c *bankAdmin) activeBusinesses(ctx context.Context) (int, error) {
+	out, err := listAll[json.RawMessage](ctx, c, bankBusinesses, url.Values{"status": {businessActive}})
+	return len(out), err
 }
 
 func (c *bankAdmin) createCustomer(ctx context.Context, key string, cust Customer) (Customer, error) {
