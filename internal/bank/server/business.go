@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/config"
@@ -116,50 +114,4 @@ func (s *Banking) HandleRemoveBusiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, map[string]string{"id": id, "status": bank.BusinessRemoved})
-}
-
-type businessHandler func(w http.ResponseWriter, r *http.Request, bz bank.Business)
-
-func (s *Banking) BusinessAPI(id string) http.Handler {
-	authed := func(next businessHandler) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			bk, err := s.Src.Book(id)
-			if err == nil && bk.Phase == config.PhaseClosed {
-				web.WriteError(w, r, http.StatusConflict, "bank_closed", bk.Name+" is closed.")
-				return
-			}
-			if err != nil || bk.Bank == nil || s.Src.Refusing(id) {
-				w.Header().Set("Retry-After", retryAfter)
-				web.WriteError(w, r, http.StatusServiceUnavailable, "unavailable", "The bank is not available right now. Try again soon.")
-				return
-			}
-			key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok || key == "" {
-				unauthenticated(w, r)
-				return
-			}
-			bz, err := bk.Bank.BusinessByKey(r.Context(), config.HashKey(key))
-			if errors.Is(err, bank.ErrUnknownBusiness) {
-				unauthenticated(w, r)
-				return
-			}
-			if err != nil {
-				s.Error(w, r, err)
-				return
-			}
-			next(w, r, bz)
-		}
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /business/v1/business", authed(func(w http.ResponseWriter, r *http.Request, bz bank.Business) {
-		web.WriteJSON(w, http.StatusOK, bz)
-	}))
-	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
-		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
-	})
-	return web.WithRequestID(mux)
-}
-
-func unauthenticated(w http.ResponseWriter, r *http.Request) {
-	web.WriteError(w, r, http.StatusUnauthorized, "unauthenticated", "Send your business key as Authorization: Bearer BUSINESS_KEY.")
 }
