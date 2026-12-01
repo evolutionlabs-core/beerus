@@ -53,6 +53,8 @@ func TestBusinessAPI(t *testing.T) {
 		{"same key, other bank", "good-key", "POST", "/business/v1/transfers|t1", `{"bank_code":"000015","account_number":"` + a.ada + `","amount_minor":100000}`, 422, apiError("idempotency_key_reused", "That Idempotency-Key was used for a different request.")},
 		{"a key with a slash", "good-key", "POST", "/business/v1/transfers|a/b", `{"bank_code":"000014","account_number":"` + a.ada + `","amount_minor":100000}`, 400, apiError("invalid_request", badReference)},
 		{"status of a send", "good-key", "GET", "/business/v1/transfers/t1", "", 200, `{"reference":"t1","kind":"internal","status":"success","response_code":"00"}`},
+		{"send above the pool balance", "good-key", "POST", "/business/v1/transfers|t2", `{"bank_code":"000014","account_number":"` + a.ada + `","amount_minor":5000000}`, 422, `"code":"insufficient_funds"`},
+		{"status of a refused send", "good-key", "GET", "/business/v1/transfers/t2", "", 200, `{"reference":"t2","kind":"internal","status":"failed","response_code":"96"}`},
 		{"status of an unknown reference", "good-key", "GET", "/business/v1/transfers/nope", "", 404, apiError("not_found", "No transfer has that reference.")},
 		{"unknown endpoint", "good-key", "GET", "/business/v1/nope", "", 404, apiError("not_found", "No such endpoint.")},
 	}

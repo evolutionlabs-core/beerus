@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
-	"github.com/evolutionlabs-core/beerus/internal/bank/ledger"
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/control"
 	"github.com/evolutionlabs-core/beerus/internal/nip"
@@ -200,44 +199,59 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			s.Error(w, r, err)
 			return
 		}
-		key := businessKey(bz, ref)
-		if taken, err := otherPathTaken(r.Context(), bk.Bank, key, to.id == id); err != nil || taken {
-			if err == nil {
-				err = ledger.ErrIdempotency
-			}
+		send := control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration, Key: businessKey(bz, ref)}
+		if err := CheckRequest(send); err != nil {
+			s.transferReply(w, r, control.TransferResult{}, err)
+			return
+		}
+		claim := bank.BusinessTransfer{Reference: ref, ToBank: to.id, ToNUBAN: req.AccountNumber, Amount: req.Amount, Narration: req.Narration}
+		if err := bk.Bank.ClaimReference(r.Context(), bz.ID, claim, s.Clock.Now()); err != nil {
 			s.Error(w, r, err)
 			return
 		}
-		res, err := bk.Send.Transfer(r.Context(), control.TransferRequest{FromBank: id, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration, Key: key})
+		res, err := bk.Send.Transfer(r.Context(), send)
 		s.transferReply(w, r, res, err)
 	}))
 	mux.HandleFunc("GET /business/v1/transfers/{reference}", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
 		ref := r.PathValue("reference")
+		t, err := bk.Bank.BusinessTransfer(r.Context(), bz.ID, ref)
+		if errors.Is(err, bank.ErrUnknownTransfer) {
+			web.WriteError(w, r, http.StatusNotFound, "not_found", "No transfer has that reference.")
+			return
+		}
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
 		key := businessKey(bz, ref)
+		if t.ToBank == id {
+			posted, err := bk.Bank.HasOwnTransfer(r.Context(), key)
+			if err != nil {
+				s.Error(w, r, err)
+				return
+			}
+			st := transferStatus{Reference: ref, Kind: "internal", Status: nip.Failed, ResponseCode: nip.SystemError}
+			if posted {
+				st.Status, st.ResponseCode = nip.Success, nip.OK
+			}
+			web.WriteJSON(w, http.StatusOK, st)
+			return
+		}
 		prior, found, err := bk.Bank.PriorNIPSend(r.Context(), sendKeyPrefix+key)
 		if err != nil {
 			s.Error(w, r, err)
 			return
 		}
-		if found {
-			sess, err := bk.Send.StatusQuery(r.Context(), prior.SessionID)
-			if errors.Is(err, ErrSendRefused) || errors.Is(err, control.ErrNoSend) {
-				web.WriteJSON(w, http.StatusOK, refusedStatus(ref, prior.SessionID))
-				return
-			}
-			s.statusReply(w, r, prior.SessionID, sess, err, func(sess control.NIPSession) any { return nipStatus(ref, sess) })
+		if !found {
+			web.WriteJSON(w, http.StatusOK, refusedStatus(ref, ""))
 			return
 		}
-		own, err := bk.Bank.HasOwnTransfer(r.Context(), key)
-		if err != nil {
-			s.Error(w, r, err)
+		sess, err := bk.Send.StatusQuery(r.Context(), prior.SessionID)
+		if errors.Is(err, ErrSendRefused) || errors.Is(err, control.ErrNoSend) {
+			web.WriteJSON(w, http.StatusOK, refusedStatus(ref, prior.SessionID))
 			return
 		}
-		if !own {
-			web.WriteError(w, r, http.StatusNotFound, "not_found", "No transfer has that reference.")
-			return
-		}
-		web.WriteJSON(w, http.StatusOK, transferStatus{Reference: ref, Kind: "internal", Status: nip.Success, ResponseCode: nip.OK})
+		s.statusReply(w, r, prior.SessionID, sess, err, func(sess control.NIPSession) any { return nipStatus(ref, sess) })
 	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
@@ -247,14 +261,6 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 
 func businessKey(bz bank.Business, ref string) string {
 	return "biz:" + bz.ID + ":" + ref
-}
-
-func otherPathTaken(ctx context.Context, b *bank.Bank, key string, sameBank bool) (bool, error) {
-	if sameBank {
-		_, found, err := b.PriorNIPSend(ctx, sendKeyPrefix+key)
-		return found, err
-	}
-	return b.HasOwnTransfer(ctx, key)
 }
 
 func nipStatus(ref string, sess control.NIPSession) transferStatus {
