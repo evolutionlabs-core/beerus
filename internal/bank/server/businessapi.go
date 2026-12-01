@@ -227,8 +227,8 @@ func (s *Banking) BusinessAPI(dir directory) http.Handler {
 		}
 		if found {
 			sess, err := bk.Send.StatusQuery(r.Context(), prior.SessionID)
-			if errors.Is(err, ErrSendRefused) {
-				web.WriteJSON(w, http.StatusOK, nipStatus(ref, sess))
+			if errors.Is(err, ErrSendRefused) || errors.Is(err, control.ErrNoSend) {
+				web.WriteJSON(w, http.StatusOK, refusedStatus(ref, prior.SessionID))
 				return
 			}
 			s.statusReply(w, r, prior.SessionID, sess, err, func(sess control.NIPSession) any { return nipStatus(ref, sess) })
@@ -274,6 +274,10 @@ func nipStatus(ref string, sess control.NIPSession) TransferStatus {
 		st.Status = nip.Failed
 	}
 	return st
+}
+
+func refusedStatus(ref, sid string) TransferStatus {
+	return TransferStatus{Reference: ref, Kind: "nip", SessionID: sid, Status: nip.Failed, ResponseCode: nip.SystemError}
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request) {
