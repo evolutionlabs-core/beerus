@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/control"
 	"github.com/evolutionlabs-core/beerus/internal/nip"
@@ -25,6 +26,7 @@ func TestBusinessAPI(t *testing.T) {
 	a.srv.dirAt = a.srv.clock.Real()
 	a.srv.dirMu.Unlock()
 	api := a.srv.Banking().BusinessAPI(a.srv)
+	chk(t, a.books.ClaimReference(ctx, bz.ID, bank.BusinessTransfer{Reference: "inflight", ToBank: "bank-b", ToNUBAN: a.ada, Amount: 100}, adminNow))
 	nobody := world.NUBAN("014", 999)
 	unauth := apiError("unauthenticated", "Send your business key as Authorization: Bearer BUSINESS_KEY.")
 	rows := []struct {
@@ -54,7 +56,8 @@ func TestBusinessAPI(t *testing.T) {
 		{"a key with a slash", "good-key", "POST", "/business/v1/transfers|a/b", `{"bank_code":"000014","account_number":"` + a.ada + `","amount_minor":100000}`, 400, apiError("invalid_request", badReference)},
 		{"status of a send", "good-key", "GET", "/business/v1/transfers/t1", "", 200, `{"reference":"t1","kind":"internal","status":"success","response_code":"00"}`},
 		{"send above the pool balance", "good-key", "POST", "/business/v1/transfers|t2", `{"bank_code":"000014","account_number":"` + a.ada + `","amount_minor":5000000}`, 422, `"code":"insufficient_funds"`},
-		{"status of a refused send", "good-key", "GET", "/business/v1/transfers/t2", "", 200, `{"reference":"t2","kind":"internal","status":"failed","response_code":"96"}`},
+		{"status of a refused send", "good-key", "GET", "/business/v1/transfers/t2", "", 200, `{"reference":"t2","kind":"internal","status":"failed","response_code":"51"}`},
+		{"status of a send still being set up", "good-key", "GET", "/business/v1/transfers/inflight", "", 200, `{"reference":"inflight","kind":"nip","status":"pending"}`},
 		{"status of an unknown reference", "good-key", "GET", "/business/v1/transfers/nope", "", 404, apiError("not_found", "No transfer has that reference.")},
 		{"unknown endpoint", "good-key", "GET", "/business/v1/nope", "", 404, apiError("not_found", "No such endpoint.")},
 	}

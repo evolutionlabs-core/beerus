@@ -216,7 +216,14 @@ func businessSend(ctx context.Context, dir Host, bk Book, bz bank.Business, ref 
 	if err := bk.Bank.ClaimReference(ctx, bz.ID, claim, at); err != nil {
 		return control.TransferResult{}, err
 	}
-	return bk.Send.Transfer(ctx, send)
+	res, err := bk.Send.Transfer(ctx, send)
+	var te *control.TransferError
+	if errors.As(err, &te) && res.SessionID == "" {
+		if rerr := bk.Bank.RefuseTransfer(ctx, bz.ID, ref, te.Code); rerr != nil {
+			return res, errors.Join(err, rerr)
+		}
+	}
+	return res, err
 }
 
 func businessTransferStatus(ctx context.Context, own string, bk Book, bz bank.Business, ref string) (transferStatus, error) {
@@ -225,27 +232,35 @@ func businessTransferStatus(ctx context.Context, own string, bk Book, bz bank.Bu
 		return transferStatus{}, err
 	}
 	key := businessKey(bz, ref)
+	kind := "nip"
 	if t.ToBank == own {
+		kind = "internal"
 		posted, err := bk.Bank.HasOwnTransfer(ctx, key)
+		if err != nil || posted {
+			return transferStatus{Reference: ref, Kind: kind, Status: nip.Success, ResponseCode: nip.OK}, err
+		}
+	} else {
+		prior, found, err := bk.Bank.PriorNIPSend(ctx, sendKeyPrefix+key)
 		if err != nil {
 			return transferStatus{}, err
 		}
-		st := transferStatus{Reference: ref, Kind: "internal", Status: nip.Failed, ResponseCode: nip.SystemError}
-		if posted {
-			st.Status, st.ResponseCode = nip.Success, nip.OK
+		if found {
+			return sentStatus(ctx, bk, ref, prior.SessionID)
 		}
-		return st, nil
 	}
-	prior, found, err := bk.Bank.PriorNIPSend(ctx, sendKeyPrefix+key)
-	if err != nil || !found {
-		return refusedStatus(ref, ""), err
+	if t.RefusedCode != "" {
+		return transferStatus{Reference: ref, Kind: kind, Status: nip.Failed, ResponseCode: t.RefusedCode}, nil
 	}
-	sess, err := bk.Send.StatusQuery(ctx, prior.SessionID)
+	return transferStatus{Reference: ref, Kind: kind, Status: nip.Pending}, nil
+}
+
+func sentStatus(ctx context.Context, bk Book, ref, sid string) (transferStatus, error) {
+	sess, err := bk.Send.StatusQuery(ctx, sid)
 	switch {
 	case errors.Is(err, ErrSendRefused), errors.Is(err, control.ErrNoSend):
-		return refusedStatus(ref, prior.SessionID), nil
+		return refusedStatus(ref, sid), nil
 	case err != nil:
-		return transferStatus{SessionID: prior.SessionID}, err
+		return transferStatus{SessionID: sid}, err
 	}
 	return nipStatus(ref, sess), nil
 }
