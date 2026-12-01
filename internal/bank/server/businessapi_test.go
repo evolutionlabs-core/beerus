@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/evolutionlabs-core/beerus/internal/config"
+	"github.com/evolutionlabs-core/beerus/internal/control"
+	"github.com/evolutionlabs-core/beerus/internal/nip"
 	"github.com/evolutionlabs-core/beerus/internal/world"
 )
 
@@ -68,6 +70,23 @@ func TestBusinessAPI(t *testing.T) {
 		got := requestIDRef.ReplaceAllString(strings.TrimSpace(w.Body.String()), `"request_id":"req_ID"`)
 		if w.Code != r.status || !strings.Contains(got, r.want) {
 			t.Fatalf("%s: got %d %s, want %d %s", r.name, w.Code, got, r.status, r.want)
+		}
+	}
+}
+
+func TestNIPStatus(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		session, status, code string
+	}{
+		{sessionOK, nip.Success, nip.OK},
+		{sessionOpen, nip.Pending, ""},
+		{nip.InvalidAccount, nip.Failed, nip.InvalidAccount},
+	}
+	for _, r := range rows {
+		got := nipStatus("ref", control.NIPSession{ID: "sid", Status: r.session})
+		if got.Status != r.status || got.ResponseCode != r.code || got.SessionID != "sid" {
+			t.Fatalf("%s: got %+v, want %s %q", r.session, got, r.status, r.code)
 		}
 	}
 }

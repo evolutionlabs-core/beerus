@@ -54,7 +54,7 @@ type transferStatus struct {
 	Kind         string `json:"kind"`
 	SessionID    string `json:"session_id,omitempty"`
 	Status       string `json:"status"`
-	ResponseCode string `json:"response_code"`
+	ResponseCode string `json:"response_code,omitempty"`
 }
 
 var referencePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -258,14 +258,12 @@ func otherPathTaken(ctx context.Context, b *bank.Bank, key string, sameBank bool
 }
 
 func nipStatus(ref string, sess control.NIPSession) transferStatus {
-	st := transferStatus{Reference: ref, Kind: "nip", SessionID: sess.ID, ResponseCode: sess.Status}
+	st := transferStatus{Reference: ref, Kind: "nip", SessionID: sess.ID, Status: nip.Failed, ResponseCode: sess.Status}
 	switch sess.Status {
 	case sessionOK:
 		st.Status = nip.Success
 	case sessionOpen:
-		st.Status = nip.Pending
-	default:
-		st.Status = nip.Failed
+		st.Status, st.ResponseCode = nip.Pending, ""
 	}
 	return st
 }
