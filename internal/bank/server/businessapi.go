@@ -18,13 +18,13 @@ import (
 	"github.com/evolutionlabs-core/beerus/internal/web"
 )
 
-type BusinessBank struct {
+type businessBank struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 	id   string
 }
 
-type BusinessAccount struct {
+type businessAccount struct {
 	AccountNumber string `json:"account_number"`
 	Name          string `json:"name"`
 	Kind          string `json:"kind"`
@@ -35,7 +35,7 @@ type BusinessAccount struct {
 
 const poolKind = "pool"
 
-type NameEnquiryResult struct {
+type nameEnquiryResult struct {
 	BankCode      string `json:"bank_code"`
 	BankName      string `json:"bank_name"`
 	AccountNumber string `json:"account_number"`
@@ -63,29 +63,29 @@ const badReference = "An Idempotency-Key of 1 to 64 letters, digits, - or _ is r
 
 type businessHandler func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business)
 
-func banksOf(ctx context.Context, dir Host) ([]BusinessBank, error) {
+func banksOf(ctx context.Context, dir Host) ([]businessBank, error) {
 	if err := dir.RefreshBanks(ctx); err != nil {
 		return nil, err
 	}
 	own := dir.Bank()
-	out := []BusinessBank{{Code: own.NIPCode, Name: own.Name, id: own.ID}}
+	out := []businessBank{{Code: own.NIPCode, Name: own.Name, id: own.ID}}
 	for _, b := range dir.Directory() {
 		if b.ID != own.ID {
-			out = append(out, BusinessBank{Code: b.NIPCode, Name: b.Name, id: b.ID})
+			out = append(out, businessBank{Code: b.NIPCode, Name: b.Name, id: b.ID})
 		}
 	}
-	slices.SortFunc(out, func(a, b BusinessBank) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(out, func(a, b businessBank) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
 }
 
-func bankByCode(ctx context.Context, dir Host, code string) (BusinessBank, error) {
+func bankByCode(ctx context.Context, dir Host, code string) (businessBank, error) {
 	banks, err := banksOf(ctx, dir)
 	if err != nil {
-		return BusinessBank{}, err
+		return businessBank{}, err
 	}
-	i := slices.IndexFunc(banks, func(b BusinessBank) bool { return b.Code == code })
+	i := slices.IndexFunc(banks, func(b businessBank) bool { return b.Code == code })
 	if i < 0 {
-		return BusinessBank{}, control.Refused(http.StatusUnprocessableEntity, nip.SystemError, "unknown_bank", fmt.Errorf("no bank has code %q; GET /business/v1/banks lists them", code))
+		return businessBank{}, control.Refused(http.StatusUnprocessableEntity, nip.SystemError, "unknown_bank", fmt.Errorf("no bank has code %q; GET /business/v1/banks lists them", code))
 	}
 	return banks[i], nil
 }
@@ -140,8 +140,8 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			s.Error(w, r, err)
 			return
 		}
-		pool := BusinessAccount{AccountNumber: acc.NUBAN, Name: acc.Name, Kind: poolKind, Status: acc.Status, Currency: acc.Currency, Balance: bal}
-		web.WriteJSON(w, http.StatusOK, web.ListPage([]BusinessAccount{pool}, ""))
+		pool := businessAccount{AccountNumber: acc.NUBAN, Name: acc.Name, Kind: poolKind, Status: acc.Status, Currency: acc.Currency, Balance: bal}
+		web.WriteJSON(w, http.StatusOK, web.ListPage([]businessAccount{pool}, ""))
 	}))
 	mux.HandleFunc("GET /business/v1/banks", authed(func(w http.ResponseWriter, r *http.Request, _ Book, _ bank.Business) {
 		banks, err := banksOf(r.Context(), dir)
@@ -168,7 +168,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 			s.Error(w, r, err)
 			return
 		}
-		web.WriteJSON(w, http.StatusOK, NameEnquiryResult{BankCode: to.Code, BankName: to.Name, AccountNumber: nuban, AccountName: name})
+		web.WriteJSON(w, http.StatusOK, nameEnquiryResult{BankCode: to.Code, BankName: to.Name, AccountNumber: nuban, AccountName: name})
 	}))
 	mux.HandleFunc("POST /business/v1/transfers/quote", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
 		var req quoteRequest
