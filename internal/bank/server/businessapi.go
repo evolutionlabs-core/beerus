@@ -16,12 +16,6 @@ import (
 	"github.com/evolutionlabs-core/beerus/internal/web"
 )
 
-type directory interface {
-	Bank() config.Bank
-	RefreshBanks(ctx context.Context) error
-	Directory() []*config.Bank
-}
-
 type BusinessBank struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
@@ -55,7 +49,7 @@ type quoteRequest struct {
 
 type businessHandler func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business)
 
-func banksOf(ctx context.Context, dir directory) ([]BusinessBank, error) {
+func banksOf(ctx context.Context, dir Host) ([]BusinessBank, error) {
 	if err := dir.RefreshBanks(ctx); err != nil {
 		return nil, err
 	}
@@ -70,7 +64,7 @@ func banksOf(ctx context.Context, dir directory) ([]BusinessBank, error) {
 	return out, nil
 }
 
-func bankByCode(ctx context.Context, dir directory, code string) (BusinessBank, error) {
+func bankByCode(ctx context.Context, dir Host, code string) (BusinessBank, error) {
 	banks, err := banksOf(ctx, dir)
 	if err != nil {
 		return BusinessBank{}, err
@@ -86,7 +80,7 @@ func validNUBAN(n string) bool {
 	return len(n) == nubanDigits && strings.Trim(n, "0123456789") == ""
 }
 
-func (s *Banking) BusinessAPI(dir directory) http.Handler {
+func (s *Banking) BusinessAPI(dir Host) http.Handler {
 	id := dir.Bank().ID
 	authed := func(next businessHandler) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
