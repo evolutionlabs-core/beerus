@@ -59,6 +59,11 @@ func TestBusinessAPI(t *testing.T) {
 		{"status of a refused send", "good-key", "GET", "/business/v1/transfers/t2", "", 200, `{"reference":"t2","kind":"internal","status":"failed","response_code":"51"}`},
 		{"status of a send still being set up", "good-key", "GET", "/business/v1/transfers/inflight", "", 200, `{"reference":"inflight","kind":"nip","status":"pending"}`},
 		{"status of an unknown reference", "good-key", "GET", "/business/v1/transfers/nope", "", 404, apiError("not_found", "No transfer has that reference.")},
+		{"virtual account", "good-key", "POST", "/business/v1/virtual-accounts", `{"customer_ref":"ada-1","name":"ADA OBI"}`, 200, `"customer_ref":"ada-1"`},
+		{"virtual account name", "good-key", "POST", "/business/v1/virtual-accounts", `{"customer_ref":"ada-1","name":"ADA OBI"}`, 200, `"account_name":"APP NAME/ADA OBI","status":"active"`},
+		{"virtual account with a bad ref", "good-key", "POST", "/business/v1/virtual-accounts", `{"customer_ref":"a/b","name":"ADA OBI"}`, 400, `"code":"invalid_request"`},
+		{"close a virtual account", "good-key", "POST", "/business/v1/virtual-accounts/ada-1/close", "", 200, `{"customer_ref":"ada-1","status":"closed"}`},
+		{"close an unknown virtual account", "good-key", "POST", "/business/v1/virtual-accounts/nobody/close", "", 404, apiError("not_found", "No virtual account has that customer_ref.")},
 		{"unknown endpoint", "good-key", "GET", "/business/v1/nope", "", 404, apiError("not_found", "No such endpoint.")},
 	}
 	for _, r := range rows {

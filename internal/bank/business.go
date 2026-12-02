@@ -193,6 +193,13 @@ func (b *Bank) RemoveBusiness(ctx context.Context, id string, at time.Time) erro
 	if status == BusinessRemoved {
 		return nil
 	}
+	var open int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM virtual_accounts WHERE business_id = $1 AND status = $2`, id, virtualActive).Scan(&open); err != nil {
+		return fmt.Errorf("count virtual accounts: %w", err)
+	}
+	if open > 0 {
+		return fmt.Errorf("%w: business %s still has %s; close them first", ErrOpenAccounts, id, plural(open, "open virtual account", "open virtual accounts"))
+	}
 	var balance int64
 	if err := tx.QueryRow(ctx, `SELECT ledger FROM balances WHERE account_id = $1 FOR UPDATE`, account).Scan(&balance); err != nil {
 		return fmt.Errorf("read balance: %w", err)

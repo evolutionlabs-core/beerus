@@ -117,7 +117,7 @@ func (b *Bank) Credit(ctx context.Context, c NIPCredit, now time.Time) (CreditAn
 	if err != nil {
 		return CreditAnswer{}, fmt.Errorf("claim session %s: %w", c.SessionID, err)
 	}
-	code, err := b.postCredit(ctx, tx, c, entry)
+	code, err := b.creditVia(ctx, tx, c, entry, now)
 	if err != nil {
 		return CreditAnswer{}, err
 	}
@@ -130,6 +130,22 @@ func (b *Bank) Credit(ctx context.Context, c NIPCredit, now time.Time) (CreditAn
 		return CreditAnswer{}, fmt.Errorf("commit credit for session %s: %w", c.SessionID, err)
 	}
 	return CreditAnswer{Code: code}, nil
+}
+
+func (b *Bank) creditVia(ctx context.Context, tx pgx.Tx, c NIPCredit, entry ledger.Entry, now time.Time) (string, error) {
+	target, err := b.creditTarget(ctx, tx, c.ToNUBAN)
+	if code, ok := refusalCode(err); ok {
+		return code, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if target != c.ToNUBAN {
+		if entry, err = nipInEntry(c.SessionID, target, c.Amount, Counterparty{Name: c.FromName, AccountNumber: c.FromNUBAN, BankCode: c.FromCode, BankName: c.FromBankName}, c.Narration, now); err != nil {
+			return "", fmt.Errorf("build credit for session %s: %w", c.SessionID, err)
+		}
+	}
+	return b.postCredit(ctx, tx, c, entry)
 }
 
 func (b *Bank) postCredit(ctx context.Context, tx pgx.Tx, c NIPCredit, entry ledger.Entry) (string, error) {

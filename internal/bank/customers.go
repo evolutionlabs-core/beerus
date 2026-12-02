@@ -316,19 +316,36 @@ func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, a
 	return a, nil
 }
 
-func (b *Bank) insertAccount(ctx context.Context, tx pgx.Tx, name, product, owner string, tier int) (int64, error) {
-	var id int64
+func (b *Bank) nextNUBAN(ctx context.Context, tx pgx.Tx) (string, error) {
 	for {
 		var serial int64
 		err := tx.QueryRow(ctx, `SELECT nextval('nuban_serial')`).Scan(&serial)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "2200H" {
-			return 0, fmt.Errorf("%w: all %d serials are used", ErrNUBANsUsed, MaxNUBANSerial)
+			return "", fmt.Errorf("%w: all %d serials are used", ErrNUBANsUsed, MaxNUBANSerial)
 		}
 		if err != nil {
-			return 0, fmt.Errorf("next NUBAN serial: %w", err)
+			return "", fmt.Errorf("next NUBAN serial: %w", err)
 		}
 		nuban := world.NUBAN(b.P.NUBANCode, uint64(serial))
+		var taken bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gl_accounts WHERE nuban = $1) OR EXISTS (SELECT 1 FROM virtual_accounts WHERE nuban = $1)`, nuban).Scan(&taken)
+		if err != nil {
+			return "", fmt.Errorf("check NUBAN %s: %w", nuban, err)
+		}
+		if !taken {
+			return nuban, nil
+		}
+	}
+}
+
+func (b *Bank) insertAccount(ctx context.Context, tx pgx.Tx, name, product, owner string, tier int) (int64, error) {
+	var id int64
+	for {
+		nuban, err := b.nextNUBAN(ctx, tx)
+		if err != nil {
+			return 0, err
+		}
 		err = tx.QueryRow(ctx, `INSERT INTO gl_accounts (code, name, kind, currency, customer, nuban, product, owner, kyc_tier)
 			VALUES ($1, $2, 'liability', 'NGN', true, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
 			CustomerAccount(nuban), name, nuban, product, owner, tier).Scan(&id)
@@ -602,7 +619,10 @@ func (b *Bank) NameEnquiry(ctx context.Context, nuban string) (string, error) {
 		return "", fmt.Errorf("name enquiry %s: %w", nuban, nip.ErrInvalidAccount)
 	}
 	a, err := b.L.AccountByNUBAN(ctx, nuban)
-	if errors.Is(err, ledger.ErrUnknownAccount) || (err == nil && !a.Customer) {
+	if errors.Is(err, ledger.ErrUnknownAccount) {
+		return b.virtualName(ctx, nuban)
+	}
+	if err == nil && !a.Customer {
 		return "", fmt.Errorf("name enquiry %s: %w", nuban, nip.ErrNoRecord)
 	}
 	if err != nil {
