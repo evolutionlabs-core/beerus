@@ -23,12 +23,12 @@ Every error is `{"error":{"code","message","request_id"}}`. Branch on `code`, ne
 | 401 | `unauthenticated` | No control token, or the wrong one. |
 | 403 | `forbidden` | Not a local connection, or a browser request. |
 | 404 | `not_found` | No such bank, resource or endpoint. |
-| 409 | `bank_closed`, `bank_not_active` | The bank is closed, or not active yet. |
+| 409 | `bank_closed`, `bank_not_active` | The bank is closed, or not active (starting or suspended). |
 | 422 | various | A rule refused it. The message says what to do, with the numbers. |
 
 ## Idempotency
 
-Writes to a bank (`POST /banks/{id}/...`) need an `Idempotency-Key` header of 1 to 255 characters. A repeat with the same key and body returns the first result. The same key with another body returns `422 idempotency_key_reused`.
+Writes forwarded to a bank (customers, accounts, deposits, withdrawals, transfers, businesses and business webhook replays) need an `Idempotency-Key` header of 1 to 255 characters. The spec marks each one. A repeat with the same key and body returns the first result. The same key with another body returns `422 idempotency_key_reused`.
 
 ## Pages
 
