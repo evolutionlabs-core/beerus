@@ -64,6 +64,9 @@ func TestBusinessAPI(t *testing.T) {
 		{"virtual account with a bad ref", "good-key", "POST", "/business/v1/virtual-accounts", `{"customer_ref":"a/b","name":"ADA OBI"}`, 400, `"code":"invalid_request"`},
 		{"close a virtual account", "good-key", "POST", "/business/v1/virtual-accounts/ada-1/close", "", 200, `{"customer_ref":"ada-1","status":"closed"}`},
 		{"close an unknown virtual account", "good-key", "POST", "/business/v1/virtual-accounts/nobody/close", "", 404, apiError("not_found", "No virtual account has that customer_ref.")},
+		{"statement", "good-key", "GET", "/business/v1/statement?limit=1", "", 200, `"amount_minor":1000000`},
+		{"statement with a bad cursor", "good-key", "GET", "/business/v1/statement?cursor=x", "", 400, `"code":"invalid_cursor"`},
+		{"unknown credit", "good-key", "GET", "/business/v1/credits/000014261114103000000000000099", "", 404, apiError("not_found", "No credit to your accounts has that session ID.")},
 		{"unknown endpoint", "good-key", "GET", "/business/v1/nope", "", 404, apiError("not_found", "No such endpoint.")},
 	}
 	for _, r := range rows {

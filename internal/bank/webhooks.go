@@ -49,7 +49,7 @@ type party struct {
 	BankName      string `json:"bank_name"`
 }
 
-type creditEvent struct {
+type CreditEvent struct {
 	Event         string    `json:"event"`
 	SessionID     string    `json:"session_id"`
 	AccountNumber string    `json:"account_number"`
@@ -90,9 +90,12 @@ func enqueue(ctx context.Context, tx pgx.Tx, business, id, event string, body an
 }
 
 func enqueueCredit(ctx context.Context, tx pgx.Tx, d creditDest, c NIPCredit, at time.Time) error {
-	body := creditEvent{Event: eventCredited, SessionID: c.SessionID, AccountNumber: c.ToNUBAN, CustomerRef: d.customerRef, Amount: c.Amount, Narration: c.Narration,
+	return enqueue(ctx, tx, d.business, eventCredited+":"+c.SessionID, eventCredited, creditEvent(c, d.customerRef, at), at)
+}
+
+func creditEvent(c NIPCredit, ref string, at time.Time) CreditEvent {
+	return CreditEvent{Event: eventCredited, SessionID: c.SessionID, AccountNumber: c.ToNUBAN, CustomerRef: ref, Amount: c.Amount, Narration: c.Narration,
 		From: party{Name: c.FromName, AccountNumber: c.FromNUBAN, BankCode: c.FromCode, BankName: c.FromBankName}, CreditedAt: at}
-	return enqueue(ctx, tx, d.business, eventCredited+":"+c.SessionID, eventCredited, body, at)
 }
 
 func enqueueSendResult(ctx context.Context, tx pgx.Tx, sessionID, code string, at time.Time) error {
