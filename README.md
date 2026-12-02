@@ -139,6 +139,8 @@ The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks ar
 | `POST /business/v1/virtual-accounts` | An account number for one of your customers, for `{"customer_ref","name"}`. Money sent to it from any bank lands in your pool account. Name enquiry shows `APP_NAME/CUSTOMER_NAME`. The same `customer_ref` returns the same number |
 | `POST /business/v1/virtual-accounts/CUSTOMER_REF/close` | Closes it. Later transfers to it are refused with code `07` |
 
+Virtual accounts take no BVN; real partner banks require one. A closed `customer_ref` can't be given a new number, so use a new `customer_ref`.
+
 ### Cash
 
 Deposit and withdraw cash, and see an account's statement.
