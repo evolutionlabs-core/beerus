@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/config"
@@ -15,10 +16,11 @@ type AddedBusiness struct {
 }
 
 type businessRequest struct {
-	Name string `json:"name"`
+	Name       string `json:"name"`
+	WebhookURL string `json:"webhook_url"`
 }
 
-func (s *Banking) AddBusiness(ctx context.Context, bankID, key, name string) (AddedBusiness, error) {
+func (s *Banking) AddBusiness(ctx context.Context, bankID, key, name, webhookURL string) (AddedBusiness, error) {
 	bk, err := s.activeBook(bankID)
 	if err != nil {
 		return AddedBusiness{}, err
@@ -27,7 +29,7 @@ func (s *Banking) AddBusiness(ctx context.Context, bankID, key, name string) (Ad
 	if err != nil {
 		return AddedBusiness{}, err
 	}
-	bz, err := bk.Bank.AddBusiness(ctx, writeKey(key, "biz"), name, config.HashKey(secret), s.Clock.Now())
+	bz, err := bk.Bank.AddBusiness(ctx, writeKey(key, "biz"), name, webhookURL, config.HashKey(secret), s.Clock.Now())
 	if err != nil {
 		return AddedBusiness{}, err
 	}
@@ -89,7 +91,11 @@ func (s *Banking) HandleAddBusiness(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"name":"APP_NAME"}.`)
 		return
 	}
-	bz, err := s.AddBusiness(r.Context(), s.bankIDOf(r), key, req.Name)
+	if req.WebhookURL != "" && !validWebhookURL(req.WebhookURL) {
+		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", "webhook_url must be an http or https URL.")
+		return
+	}
+	bz, err := s.AddBusiness(r.Context(), s.bankIDOf(r), key, req.Name, req.WebhookURL)
 	if err != nil {
 		s.Error(w, r, err)
 		return
@@ -114,4 +120,9 @@ func (s *Banking) HandleRemoveBusiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, map[string]string{"id": id, "status": bank.BusinessRemoved})
+}
+
+func validWebhookURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }

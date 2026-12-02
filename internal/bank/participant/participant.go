@@ -76,6 +76,10 @@ func New(ctx context.Context, dir string, o Options) (*Participant, error) {
 	if err != nil {
 		return nil, fmt.Errorf("control token: %w", err)
 	}
+	signing, err := config.SigningKeyAt(filepath.Join(config.BankDir(dir, f.ID), "webhook"))
+	if err != nil {
+		return nil, fmt.Errorf("webhook signing key: %w", err)
+	}
 	b := cfg.Banks[0]
 	p := &Participant{id: b.ID, dir: dir, cfg: cfg, fees: charges.New(pack.Fees), log: o.Logger, clock: clock.New(), link: control.NewLink(token, o.Bind)}
 	if p.log == nil {
@@ -96,6 +100,7 @@ func New(ctx context.Context, dir string, o Options) (*Participant, error) {
 		SetupKey:  cfg.SetupKey,
 		Phase:     config.PhaseProvisioning,
 		Steps:     p.steps,
+		Signing:   signing,
 	})
 	p.sender = &consent.Sender{
 		Log:       p.log,
@@ -169,6 +174,11 @@ func (p *Participant) Serve(ctx context.Context) error {
 		defer close(checks)
 		p.checkSettlements(ctx)
 	}()
+	hooks := make(chan struct{})
+	go func() {
+		defer close(hooks)
+		p.srv.Webhooks().Run(ctx)
+	}()
 	provisioned := make(chan struct{})
 	go func() {
 		defer close(provisioned)
@@ -186,6 +196,7 @@ func (p *Participant) Serve(ctx context.Context) error {
 			stop()
 			<-sends
 			<-checks
+			<-hooks
 			return nil
 		case <-tick.C:
 			p.sender.Events(ctx)

@@ -85,7 +85,7 @@ func openSends(t *testing.T, a *testBank) {
 		{"a repeat adds no row", func() error { return send("k1", first, 1000, due) }, []string{first}},
 		{"a refused debit leaves no row", func() error { return send("k2", second, 1<<50, due) }, []string{first}},
 		{"a second send", func() error { return send("k3", third, 1000, due.Add(-time.Minute)) }, []string{third, first}},
-		{"finishing a send removes its row", func() error { return a.FinishSend(ctx, third) }, []string{first}},
+		{"finishing a send removes its row", func() error { return a.FinishSend(ctx, third, "00", t0) }, []string{first}},
 		{"a repeat of a finished send does not bring its row back", func() error { return send("k3", third, 1000, due) }, []string{first}},
 	}
 	for _, s := range steps {
@@ -117,7 +117,7 @@ func openSends(t *testing.T, a *testBank) {
 	if err != nil || !open || row.Attempts != 1 || !row.NextAt.Equal(next) || string(row.Request) != `{"session_id": "`+first+`"}` {
 		t.Fatalf("after a reschedule: %+v %v %v", row, open, err)
 	}
-	chk(t, a.FinishSend(ctx, first))
+	chk(t, a.FinishSend(ctx, first, "00", t0))
 	if _, open, err := a.OpenSend(ctx, first); err != nil || open {
 		t.Fatalf("a finished send is still open: %v %v", open, err)
 	}

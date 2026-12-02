@@ -43,7 +43,7 @@ func sendNIP(t *testing.T, b *bank.Bank, nuban string) {
 	to := bank.Counterparty{Name: "CHIDI OKAFOR", AccountNumber: "0123456789", BankCode: "999002", BankName: "BANK B"}
 	_, _, err := b.SendNIP(t.Context(), bank.NIPSend{Key: "send-1", From: nuban, Amount: 100, SessionID: firstSID, To: to, At: problemsAt, Request: []byte(`{"session_id":"` + firstSID + `"}`), CheckAt: problemsAt.Add(time.Hour)})
 	chk(t, err)
-	chk(t, b.FinishSend(t.Context(), firstSID))
+	chk(t, b.FinishSend(t.Context(), firstSID, "00", problemsAt))
 }
 
 func creditNIP(t *testing.T, b *bank.Bank, nuban string) {

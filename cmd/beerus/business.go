@@ -17,6 +17,7 @@ func cmdBusiness(args []string) error {
 	switch args[0] {
 	case "add":
 		name := f.fs.String("name", "", "business `name`, shown on name enquiry")
+		hook := f.fs.String("webhook-url", "", "`URL` where transfer webhooks are sent")
 		if _, err := f.parse("business add", args, 1); err != nil {
 			return err
 		}
@@ -27,7 +28,7 @@ func cmdBusiness(args []string) error {
 		if err != nil {
 			return err
 		}
-		out, err := c.do("POST", bankPath(id, "businesses"), map[string]string{"name": *name})
+		out, err := c.do("POST", bankPath(id, "businesses"), map[string]string{"name": *name, "webhook_url": *hook})
 		if err != nil {
 			return err
 		}
@@ -71,6 +72,8 @@ func cmdBusiness(args []string) error {
 			fmt.Printf("Issued a new key for %s. The old key no longer works.\n\n", pos[1])
 			return printBusinessKey(id, fmt.Sprint(out["key"]))
 		})
+	case "webhooks":
+		return cmdBusinessWebhooks(f, args)
 	case "remove":
 		pos, err := f.parse("business remove", args, 2)
 		if err != nil {
@@ -90,6 +93,61 @@ func cmdBusiness(args []string) error {
 		})
 	}
 	return usageError("business")
+}
+
+func cmdBusinessWebhooks(f *cmdFlags, args []string) error {
+	if len(args) > 1 && args[1] == "replay" {
+		pos, err := f.parse("business webhooks replay", args[1:], 2)
+		if err != nil {
+			return err
+		}
+		id, c, err := f.dial()
+		if err != nil {
+			return err
+		}
+		out, err := c.do("POST", bankPath(id, "webhooks", pos[1], "replay"), nil)
+		if err != nil {
+			return err
+		}
+		return f.show(out, func() error {
+			fmt.Printf("Queued %s to be sent again.\n", pos[1])
+			return nil
+		})
+	}
+	limit := f.fs.String("limit", "", "page size, a `number` from 1 to 1000")
+	cursor := f.fs.String("cursor", "", "the next_cursor from the last page")
+	if _, err := f.parse("business webhooks", args, 1); err != nil {
+		return err
+	}
+	id, c, err := f.dial()
+	if err != nil {
+		return err
+	}
+	out, err := c.do("GET", bankPath(id, "webhooks")+listQuery(*limit, *cursor, url.Values{}), nil)
+	if err != nil {
+		return err
+	}
+	return f.show(out, func() error {
+		rows, err := decodeList[bank.Webhook](out)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Signing key: %v\n", out["public_key"])
+		if len(rows) == 0 {
+			fmt.Println("No webhooks yet.")
+			return nil
+		}
+		w := newTable()
+		fmt.Fprintln(w, "ID\tBUSINESS\tSTATUS\tATTEMPTS\tLAST ERROR")
+		for _, r := range rows {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\n", r.ID, r.BusinessID, r.Status, r.Attempts, r.LastError)
+		}
+		if err := w.Flush(); err != nil {
+			return fmt.Errorf("print webhooks: %w", err)
+		}
+		printNext(out)
+		return nil
+	})
 }
 
 func printBusinessKey(bankID, key string) error {

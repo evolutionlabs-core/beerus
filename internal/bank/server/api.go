@@ -103,6 +103,8 @@ func (s *Server) API() http.Handler {
 	mux.HandleFunc("POST /v1/businesses", write(b.HandleAddBusiness))
 	mux.HandleFunc("POST /v1/businesses/{business_id}/rekey", write(b.HandleRekeyBusiness))
 	mux.HandleFunc("POST /v1/businesses/{business_id}/remove", write(b.HandleRemoveBusiness))
+	mux.HandleFunc("GET /v1/webhooks", booked(b.HandleWebhooks(s.signing)))
+	mux.HandleFunc("POST /v1/webhooks/{webhook_id}/replay", write(b.HandleReplayWebhook))
 	mux.HandleFunc("GET /v1/accounts", booked(b.HandleAccounts))
 	mux.HandleFunc("POST /v1/accounts", write(b.HandleOpenAccount))
 	mux.HandleFunc("GET /v1/accounts/{nuban}", booked(b.HandleAccount))

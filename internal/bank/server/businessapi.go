@@ -226,7 +226,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 }
 
 func businessKey(bz bank.Business, ref string) string {
-	return "biz:" + bz.ID + ":" + ref
+	return bank.BusinessSendKey(bz.ID, ref)
 }
 
 func businessSend(ctx context.Context, dir Host, bk Book, bz bank.Business, ref string, req quoteRequest, at time.Time) (control.TransferResult, error) {
@@ -266,7 +266,7 @@ func businessTransferStatus(ctx context.Context, own string, bk Book, bz bank.Bu
 			return transferStatus{Reference: ref, Kind: kind, Status: nip.Success, ResponseCode: nip.OK}, err
 		}
 	} else {
-		prior, found, err := bk.Bank.PriorNIPSend(ctx, sendKeyPrefix+key)
+		prior, found, err := bk.Bank.PriorNIPSend(ctx, bank.SendKey(key))
 		if err != nil {
 			return transferStatus{}, err
 		}

@@ -12,7 +12,7 @@ import (
 func TestBusinessLifecycle(t *testing.T) {
 	b := newBank(t, "bank-a", "999001", "901", 0)
 	first, second := config.HashKey("first"), config.HashKey("second")
-	bz, err := b.AddBusiness(ctx, "k1", "Ada Pay", first, t0)
+	bz, err := b.AddBusiness(ctx, "k1", "Ada Pay", "", first, t0)
 	chk(t, err)
 	if bz.Name != "Ada Pay" || bz.Status != bank.BusinessActive || len(bz.PoolNUBAN) != 10 {
 		t.Fatalf("added %+v", bz)
@@ -24,11 +24,11 @@ func TestBusinessLifecycle(t *testing.T) {
 		msg  string
 	}{
 		{"same request again", func() error {
-			_, err := b.AddBusiness(ctx, "k1", "Ada Pay", second, t0)
+			_, err := b.AddBusiness(ctx, "k1", "Ada Pay", "", second, t0)
 			return err
 		}, bank.ErrBusinessAdded, "bank: business already added: " + bz.ID + "; run beerus business rekey " + bz.ID + " for a new key"},
 		{"same key, other name", func() error {
-			_, err := b.AddBusiness(ctx, "k1", "Other", second, t0)
+			_, err := b.AddBusiness(ctx, "k1", "Other", "", second, t0)
 			return err
 		}, ledger.ErrIdempotency, "add business " + bz.ID + ": " + ledger.ErrIdempotency.Error()},
 		{"name enquiry finds the pool", func() error {

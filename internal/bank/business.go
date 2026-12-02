@@ -25,21 +25,22 @@ var (
 )
 
 type Business struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	PoolNUBAN string     `json:"pool_nuban"`
-	Status    string     `json:"status"`
-	CreatedAt time.Time  `json:"created_at"`
-	RemovedAt *time.Time `json:"removed_at,omitempty"`
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	PoolNUBAN  string     `json:"pool_nuban"`
+	WebhookURL string     `json:"webhook_url,omitempty"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+	RemovedAt  *time.Time `json:"removed_at,omitempty"`
 }
 
-const businessCols = `b.id, b.name, a.nuban, b.status, b.created_at, b.removed_at`
+const businessCols = `b.id, b.name, a.nuban, coalesce(b.webhook_url, ''), b.status, b.created_at, b.removed_at`
 
 const businessFrom = ` FROM businesses b JOIN gl_accounts a ON a.id = b.pool_account_id`
 
 func scanBusiness(row pgx.Row) (Business, error) {
 	var bz Business
-	err := row.Scan(&bz.ID, &bz.Name, &bz.PoolNUBAN, &bz.Status, &bz.CreatedAt, &bz.RemovedAt)
+	err := row.Scan(&bz.ID, &bz.Name, &bz.PoolNUBAN, &bz.WebhookURL, &bz.Status, &bz.CreatedAt, &bz.RemovedAt)
 	return bz, err
 }
 
@@ -57,7 +58,7 @@ func (b *Bank) priorBusiness(ctx context.Context, key, name string) error {
 	return fmt.Errorf("%w: %s; run beerus business rekey %s for a new key", ErrBusinessAdded, bz.ID, bz.ID)
 }
 
-func (b *Bank) AddBusiness(ctx context.Context, key, name, keyHash string, at time.Time) (Business, error) {
+func (b *Bank) AddBusiness(ctx context.Context, key, name, webhookURL, keyHash string, at time.Time) (Business, error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case key == "":
@@ -86,8 +87,8 @@ func (b *Bank) AddBusiness(ctx context.Context, key, name, keyHash string, at ti
 	if err != nil {
 		return Business{}, err
 	}
-	ct, err := tx.Exec(ctx, `INSERT INTO businesses (id, idempotency_key, name, key_sha256, pool_account_id, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (idempotency_key) DO NOTHING`, id, key, name, keyHash, account, at)
+	ct, err := tx.Exec(ctx, `INSERT INTO businesses (id, idempotency_key, name, webhook_url, key_sha256, pool_account_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (idempotency_key) DO NOTHING`, id, key, name, nullable(webhookURL), keyHash, account, at)
 	if err != nil {
 		return Business{}, fmt.Errorf("insert business: %w", err)
 	}
