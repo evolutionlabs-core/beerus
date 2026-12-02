@@ -420,7 +420,7 @@ func TestSoloBank(t *testing.T) {
 			t.Errorf("the transfer page answered %d %q, want 503 %q", status, body, want)
 		}
 		own := "banks/bank-a/"
-		s.onlyFiles([]string{"banks", "banks/bank-a", own + "bank.json", own + "control-token"}, own+"bank.json", own+"control-token")
+		s.onlyFiles([]string{"banks", "banks/bank-a", own + "bank.json", own + "control-token", own + "webhook", own + "webhook/public.key", own + "webhook/signing.key"}, own+"bank.json", own+"control-token", own+"webhook/signing.key")
 		conn, err := pgx.Connect(s.ctx, s.dbURL)
 		if err != nil {
 			t.Fatal(err)
