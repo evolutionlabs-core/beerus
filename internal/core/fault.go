@@ -35,12 +35,36 @@ func (a *App) AddFault(ctx context.Context, req control.FaultRequest) (control.F
 		a.pokePush()
 		return f, nil
 	}
+	if f.Kind == control.FaultSettlementDelay {
+		return a.holdSettlement(ctx, b, req)
+	}
 	req.Bank = ""
 	var view control.FaultView
 	if _, err := a.link.Request(ctx, b.URL(), http.MethodPost, "/v1/faults", http.Header{"Idempotency-Key": {web.NewID("flt")}}, req, &view); err != nil {
 		return control.Fault{}, fmt.Errorf("add a fault at %s: %w", b.ID, err)
 	}
 	return faultOf(b.ID, view), nil
+}
+
+func (a *App) holdSettlement(ctx context.Context, b config.Bank, req control.FaultRequest) (control.Fault, error) {
+	if phase := a.bankPhase(b.ID); phase == PhaseClosing || phase == PhaseClosed {
+		return control.Fault{}, control.Invalid("%s is %s, so its settlement can't be held", b.Name, phase)
+	}
+	var f control.Fault
+	if err := a.nibssCtl.Call(ctx, http.MethodPost, nibssFaultsPath, http.Header{"Idempotency-Key": {web.NewID("flt")}}, req, &f); err != nil {
+		return control.Fault{}, fmt.Errorf("hold the settlement of %s: %w", b.ID, err)
+	}
+	return f, nil
+}
+
+func (a *App) settlementHolds(ctx context.Context) ([]control.Fault, error) {
+	var page struct {
+		Data []control.Fault `json:"data"`
+	}
+	if err := a.nibssCtl.Call(ctx, http.MethodGet, nibssFaultsPath, nil, nil, &page); err != nil {
+		return nil, fmt.Errorf("list settlement holds: %w", err)
+	}
+	return page.Data, nil
 }
 
 func faultOf(bank string, v control.FaultView) control.Fault {
@@ -71,7 +95,8 @@ func (a *App) Faults(ctx context.Context) ([]control.Fault, error) {
 	}
 	a.mu.Unlock()
 	timeouts, err := a.timeoutFaults(ctx)
-	return append(out, timeouts...), err
+	holds, herr := a.settlementHolds(ctx)
+	return append(append(out, timeouts...), holds...), errors.Join(err, herr)
 }
 
 func (a *App) timeoutFaults(ctx context.Context) ([]control.Fault, error) {
@@ -142,6 +167,17 @@ func (a *App) ClearFaults(ctx context.Context, bank string) (int, error) {
 		cleared += n
 		errs = append(errs, err)
 	}
+	var held struct {
+		Cleared int `json:"cleared"`
+	}
+	path := nibssFaultsPath
+	if bank != "" {
+		path += "?bank=" + url.QueryEscape(bank)
+	}
+	if err := a.nibssCtl.Call(ctx, http.MethodDelete, path, nil, nil, &held); err != nil {
+		errs = append(errs, fmt.Errorf("clear settlement holds: %w", err))
+	}
+	cleared += held.Cleared
 	return cleared, errors.Join(errs...)
 }
 

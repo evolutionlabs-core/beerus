@@ -35,7 +35,8 @@ type state struct {
 	Steps              []step     `json:"steps"`
 	Problems           []string   `json:"problems"`
 	PostedSessions     *int       `json:"posted_sessions,omitempty"`
-	NextCutoffAt       *time.Time `json:"next_cutoff_at,omitempty"`
+	NextCutoffAt       *time.Time    `json:"next_cutoff_at,omitempty"`
+	Delayed            []delayedBank `json:"delayed,omitempty"`
 }
 
 type registerRequest struct {
@@ -68,6 +69,9 @@ func (p *Participant) Handler() http.Handler {
 	mux.HandleFunc("/v1/control/registry/clients/{client_id}", only(http.MethodPut, p.ensureClient))
 	mux.HandleFunc("/v1/control/consents", only(http.MethodGet, p.listConsents))
 	mux.HandleFunc("/v1/control/settlement-sessions", only(http.MethodPost, p.settlementSession))
+	mux.HandleFunc("GET /v1/control/faults", p.listFaults)
+	mux.HandleFunc("POST /v1/control/faults", p.addFault)
+	mux.HandleFunc("DELETE /v1/control/faults", p.clearFaults)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "NIBSS does not serve this control call.")
 	})
@@ -138,25 +142,33 @@ func (p *Participant) status(w http.ResponseWriter, r *http.Request) {
 	}
 	next := sched.Next(now).In(clock.Lagos)
 	st.NextCutoffAt = &next
-	problems, posted, err := p.settlementState(r.Context(), sched, now)
+	problems, posted, delayed, err := p.settlementState(r.Context(), sched, now)
 	if err != nil {
 		st.Problems = []string{"NIBSS could not check its settlements: " + err.Error()}
 	} else {
-		st.Problems, st.PostedSessions = problems, &posted
+		st.Problems, st.PostedSessions, st.Delayed = problems, &posted, delayed
 	}
 	web.WriteJSON(w, http.StatusOK, st)
 }
 
-func (p *Participant) settlementState(ctx context.Context, sched nibss.Schedule, now time.Time) ([]string, int, error) {
-	problems, err := p.store.SettlementProblems(ctx, sched, now)
+func (p *Participant) settlementState(ctx context.Context, sched nibss.Schedule, now time.Time) ([]string, int, []delayedBank, error) {
+	held, delayed, err := p.holds(ctx, now)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
+	}
+	codes := make([]string, 0, len(held))
+	for code := range held {
+		codes = append(codes, code)
+	}
+	problems, err := p.store.SettlementProblems(ctx, sched, now, codes)
+	if err != nil {
+		return nil, 0, nil, err
 	}
 	posted, err := p.store.PostedCount(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
-	return problems, posted, nil
+	return problems, posted, delayed, nil
 }
 
 func (p *Participant) bank(w http.ResponseWriter, r *http.Request) {

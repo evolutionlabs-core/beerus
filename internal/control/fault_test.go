@@ -23,6 +23,13 @@ func TestFaultLiveUntilItsEndTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	hold, err := NewFault(FaultRequest{Kind: FaultSettlementDelay, For: "2h"}, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewFault(FaultRequest{Kind: FaultSettlementDelay}, start); err == nil || err.Error() != "invalid bank: a settlement-delay fault needs for, such as 2h" {
+		t.Fatalf("a settlement-delay without for: %v", err)
+	}
 	spent := timeout
 	spent.Left = 0
 	for _, c := range []struct {
@@ -35,6 +42,8 @@ func TestFaultLiveUntilItsEndTime(t *testing.T) {
 		{"at the end", f, start.Add(time.Hour), false},
 		{"without an end, a century on", forever, start.AddDate(100, 0, 0), true},
 		{"a timeout with no uses left", spent, start, false},
+		{"a settlement hold before its end", hold, start.Add(2*time.Hour - time.Nanosecond), true},
+		{"a settlement hold at its end", hold, start.Add(2 * time.Hour), false},
 	} {
 		if got := c.fault.Live(c.now); got != c.want {
 			t.Errorf("%s: live %v, want %v", c.name, got, c.want)
@@ -49,7 +58,7 @@ func TestFaultLiveUntilItsEndTime(t *testing.T) {
 		t.Error("a live fault at the end")
 	}
 	faults.Prune(start.Add(time.Hour))
-	if got := faults.Clear(start); got != 0 {
+	if got := faults.Clear("", start); got != 0 {
 		t.Errorf("cleared %d faults after pruning the ended one", got)
 	}
 }

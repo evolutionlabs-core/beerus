@@ -34,8 +34,9 @@ func (a *App) bankGone(id string) bool {
 }
 
 type SettlementCheck struct {
-	Sessions int      `json:"sessions"`
-	Problems []string `json:"problems"`
+	Sessions int               `json:"sessions"`
+	Problems []string          `json:"problems"`
+	Delayed  []SettlementDelay `json:"delayed,omitempty"`
 }
 
 func (a *App) CheckSettlement(ctx context.Context) (SettlementCheck, error) {
@@ -56,12 +57,12 @@ func (a *App) CheckSettlement(ctx context.Context) (SettlementCheck, error) {
 		return out, err
 	}
 	after := a.clock.Real()
-	posted, problems, err := a.nibssCtl.status(ctx)
+	st, err := a.nibssCtl.status(ctx)
 	if err != nil {
 		return out, err
 	}
-	out.Sessions = posted
-	out.Problems = append(out.Problems, problems...)
+	out.Sessions, out.Delayed = *st.Posted, st.Delayed
+	out.Problems = append(out.Problems, st.Problems...)
 	cbnProblems, err := a.cbnCtl.problems(ctx)
 	if err != nil {
 		return out, err

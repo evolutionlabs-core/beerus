@@ -192,7 +192,7 @@ func TestBankCLI(t *testing.T) {
 		{[]string{"fault", "down", "--bank", "bank-b", "--for", "soon"}, `beerus: for "soon" is not a duration above zero, such as 1h`},
 		{[]string{"fault", "down", "--bank", "bank-z"}, "beerus: No such bank."},
 		{[]string{"fault", "clear", "--bank", "bank-z"}, `beerus: No bank "bank-z".`},
-		{[]string{"fault", "sideways"}, "beerus: usage: beerus fault down|timeout|drop-response|list|clear"},
+		{[]string{"fault", "sideways"}, "beerus: usage: beerus fault down|timeout|drop-response|settlement-delay|list|clear"},
 		{[]string{"nip", "status", "000000000000"}, "beerus: No NIP session has that ID."},
 		{[]string{"nip", "status"}, "beerus: usage: beerus nip status <session_id> [options]"},
 		{[]string{"use"}, "beerus: usage: beerus use <bank>"},

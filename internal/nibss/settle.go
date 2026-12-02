@@ -37,7 +37,7 @@ func (s *Store) KeepSchedule(ctx context.Context, sessions int) error {
 	return nil
 }
 
-func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc bool) ([]Settlement, error) {
+func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc bool, held map[string]bool) ([]Settlement, error) {
 	todo, err := s.Unposted(ctx)
 	if err != nil {
 		return nil, err
@@ -50,11 +50,24 @@ func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc
 	if err != nil {
 		return nil, err
 	}
+	last, err := s.lastPostedCutoff(ctx)
+	if err != nil {
+		return nil, err
+	}
 	groups := map[time.Time][]Session{}
 	for _, x := range list {
+		if held[x.FromCode] || held[x.ToCode] {
+			continue
+		}
 		c := upTo
 		if !adhoc {
-			c = sched.Next(x.ResolvedAt.Add(-time.Nanosecond))
+			after := x.ResolvedAt.Add(-time.Nanosecond)
+			if last.After(after) {
+				after = last
+			}
+			if c = sched.Next(after); c.After(upTo) {
+				continue
+			}
 		}
 		groups[c] = append(groups[c], x)
 	}
@@ -73,6 +86,17 @@ func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc
 		todo = append(todo, Settlement{Key: key, CutoffAt: c, Sessions: groups[c]})
 	}
 	return todo, nil
+}
+
+func (s *Store) lastPostedCutoff(ctx context.Context) (time.Time, error) {
+	var last *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT max(cutoff_at) FROM settlement_sessions WHERE posted_at IS NOT NULL`).Scan(&last); err != nil {
+		return time.Time{}, fmt.Errorf("read the last settlement cutoff: %w", err)
+	}
+	if last == nil {
+		return time.Time{}, nil
+	}
+	return *last, nil
 }
 
 func (s *Store) PostedCount(ctx context.Context) (int, error) {

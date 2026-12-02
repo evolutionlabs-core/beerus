@@ -3,6 +3,7 @@ package participant
 import (
 	"context"
 	"fmt"
+	"github.com/evolutionlabs-core/beerus/internal/control"
 	"log/slog"
 	"net"
 	"os"
@@ -42,6 +43,7 @@ type Participant struct {
 	cbn   *cbnCaller
 
 	settles chan settleRequest
+	faults  control.Faults
 }
 
 func New(ctx context.Context, dir string, o Options) (*Participant, error) {

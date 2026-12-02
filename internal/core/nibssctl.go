@@ -17,6 +17,7 @@ import (
 
 const (
 	nibssBanksPath     = control.NIBSSDirectoryPath + "/"
+	nibssFaultsPath    = "/v1/control/faults"
 	nibssSessionsPath  = "/v1/control/sessions/"
 	nibssClosureSuffix = "/closure-sessions"
 	nibssEnquiriesPath = "/v1/control/name-enquiries"
@@ -120,18 +121,27 @@ func (n *nibssAdmin) settle(ctx context.Context, adhoc bool) (int, error) {
 	return out.Posted, err
 }
 
-func (n *nibssAdmin) status(ctx context.Context) (int, []string, error) {
-	var out struct {
-		Posted   *int     `json:"posted_sessions"`
-		Problems []string `json:"problems"`
-	}
+type SettlementDelay struct {
+	BankID    string    `json:"bank_id"`
+	UntilAt   time.Time `json:"until_at"`
+	Transfers int       `json:"transfers"`
+}
+
+type nibssStatus struct {
+	Posted   *int              `json:"posted_sessions"`
+	Problems []string          `json:"problems"`
+	Delayed  []SettlementDelay `json:"delayed"`
+}
+
+func (n *nibssAdmin) status(ctx context.Context) (nibssStatus, error) {
+	var out nibssStatus
 	if err := n.Call(ctx, http.MethodGet, nibssStatusPath, nil, nil, &out); err != nil {
-		return 0, nil, fmt.Errorf("read the status of NIBSS: %w", err)
+		return out, fmt.Errorf("read the status of NIBSS: %w", err)
 	}
 	if out.Posted == nil {
-		return 0, nil, fmt.Errorf("NIBSS could not count its settlement sessions: %s", strings.Join(out.Problems, "; "))
+		return out, fmt.Errorf("NIBSS could not count its settlement sessions: %s", strings.Join(out.Problems, "; "))
 	}
-	return *out.Posted, out.Problems, nil
+	return out, nil
 }
 
 func (n *nibssAdmin) nextCutoff(ctx context.Context) (time.Time, error) {

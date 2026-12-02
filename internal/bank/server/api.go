@@ -285,6 +285,10 @@ func (s *Server) setFault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.clock.Now()
+	if req.Kind == control.FaultSettlementDelay {
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "invalid_request", "A settlement-delay fault is held by NIBSS, not by the bank.")
+		return
+	}
 	f, err := control.NewFault(req, now)
 	if err != nil {
 		web.WriteError(w, r, http.StatusUnprocessableEntity, "invalid_request", strings.TrimPrefix(err.Error(), control.ErrInvalid.Error()+": "))
@@ -297,7 +301,7 @@ func (s *Server) setFault(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) clearFaults(w http.ResponseWriter, r *http.Request) {
 	prefix := strings.Join([]string{web.ControlOwner, http.MethodPost, "/v1/faults", ""}, " ")
-	cleared := s.faults.Clear(s.clock.Now())
+	cleared := s.faults.Clear("", s.clock.Now())
 	s.mu.Lock()
 	for scope := range s.replays {
 		if strings.HasPrefix(scope, prefix) {

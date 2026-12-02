@@ -91,7 +91,11 @@ func (p *Participant) settlePass(ctx context.Context, now time.Time, adhoc bool)
 	if err != nil {
 		return 0, err
 	}
-	todo, err := p.store.Settle(ctx, sched, now, adhoc)
+	held, _, err := p.holds(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	todo, err := p.store.Settle(ctx, sched, now, adhoc, held)
 	if err != nil {
 		return 0, fmt.Errorf("settle sessions: %w", err)
 	}

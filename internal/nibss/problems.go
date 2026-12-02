@@ -12,7 +12,15 @@ const postGrace = time.Minute
 
 const cutoffLayout = "2006-01-02 15:04"
 
-func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time.Time) ([]string, error) {
+func (s *Store) UnsettledWith(ctx context.Context, code string) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM nip_sessions WHERE status = '00' AND settlement_session = '' AND (from_code = $1 OR to_code = $1)`, code).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count unsettled transfers of %s: %w", code, err)
+	}
+	return n, nil
+}
+
+func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time.Time, held []string) ([]string, error) {
 	out := []string{}
 	rows, err := s.pool.Query(ctx, `SELECT session_key, cutoff_at FROM settlement_sessions WHERE posted_at IS NULL AND cutoff_at < $1 ORDER BY cutoff_at, session_key`, now.Add(-postGrace))
 	if err != nil {
@@ -34,8 +42,16 @@ func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time
 	if now.Sub(cutoff) <= postGrace {
 		return out, nil
 	}
+	last, err := s.lastPostedCutoff(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if held == nil {
+		held = []string{}
+	}
 	var n int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM nip_sessions WHERE status = '00' AND settlement_session = '' AND resolved_at <= $1`, cutoff).Scan(&n); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM nip_sessions WHERE status = '00' AND settlement_session = '' AND resolved_at <= $1 AND resolved_at > $2
+		AND NOT (from_code = ANY($3) OR to_code = ANY($3))`, cutoff, last, held).Scan(&n); err != nil {
 		return nil, fmt.Errorf("count unsettled transfers: %w", err)
 	}
 	switch {

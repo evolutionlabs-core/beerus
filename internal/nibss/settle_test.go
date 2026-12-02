@@ -13,7 +13,7 @@ import (
 
 func settleKeys(t *testing.T, s *Store, sched Schedule, now time.Time) []string {
 	t.Helper()
-	got, err := s.Settle(t.Context(), sched, now, false)
+	got, err := s.Settle(t.Context(), sched, now, false, nil)
 	must(t, err)
 	keys := []string{}
 	for _, x := range got {
@@ -32,7 +32,7 @@ func settleByCutoff(t *testing.T, s *Store) {
 	if got := settleKeys(t, s, sched, t0.Add(2*time.Hour)); len(got) != 0 {
 		t.Fatalf("before the first cutoff: %v", got)
 	}
-	settled, err := s.Settle(ctx, sched, t0.Add(11*time.Hour), false)
+	settled, err := s.Settle(ctx, sched, t0.Add(11*time.Hour), false, nil)
 	nets, nerr := settled[0].Nets(map[string]string{"999001": "bank-a", "999002": "bank-b"})
 	want := []BankNet{{"bank-a", -1000000}, {"bank-b", 1000000}}
 	if err != nil || nerr != nil || len(settled) != 2 || settled[0].Key != both[0] || !reflect.DeepEqual(nets, want) || len(Moved(nets)) != 2 {
@@ -92,7 +92,7 @@ func settleOnTheCalendar(t *testing.T, s *Store) {
 	resetSessions(t, s)
 	pay(t, s, "ad1", "999001", "999002", 500000, SessionOK, time.Minute)
 	now := t0.Add(time.Hour)
-	got, err := s.Settle(ctx, Schedule{Per: 4}, now, true)
+	got, err := s.Settle(ctx, Schedule{Per: 4}, now, true, nil)
 	if err != nil || len(got) != 1 || got[0].Key != "adhoc:"+now.In(clock.Lagos).Format(time.RFC3339Nano)+":ad1" || !got[0].CutoffAt.Equal(now) {
 		t.Fatalf("on demand: %+v, %v", got, err)
 	}
@@ -118,11 +118,39 @@ func settlementProblems(t *testing.T, s *Store) {
 			pay(t, s, fmt.Sprintf("transfer-%d", i+1), "999001", "999002", 500000, SessionOK, d)
 		}
 		if r.settled {
-			_, err := s.Settle(t.Context(), sched, noon.Add(time.Minute), false)
+			_, err := s.Settle(t.Context(), sched, noon.Add(time.Minute), false, nil)
 			must(t, err)
 		}
-		if got, err := s.SettlementProblems(t.Context(), sched, r.checkedAt); err != nil || !reflect.DeepEqual(got, r.want) {
+		if got, err := s.SettlementProblems(t.Context(), sched, r.checkedAt, nil); err != nil || !reflect.DeepEqual(got, r.want) {
 			t.Errorf("%s: %q, %v, want %q", r.name, got, err, r.want)
 		}
+	}
+}
+
+func settleWithHold(t *testing.T, s *Store) {
+	ctx := t.Context()
+	sched := Schedule{Per: 4}
+	pay(t, s, "h1", "999001", "999002", 500000, SessionOK, 0)
+	pay(t, s, "h2", "999001", "999003", 700000, SessionOK, time.Hour)
+	ids := func(x Settlement) []string {
+		out := []string{}
+		for _, y := range x.Sessions {
+			out = append(out, y.ID)
+		}
+		return out
+	}
+	held, err := s.Settle(ctx, sched, t0.Add(3*time.Hour), false, map[string]bool{"999002": true})
+	must(t, err)
+	if len(held) != 1 || held[0].Key != "2026-11-04T12:00" || !reflect.DeepEqual(ids(held[0]), []string{"h2"}) {
+		t.Fatalf("while bank 999002 is held: %+v", held)
+	}
+	must(t, s.MarkPosted(ctx, held[0].Key, t0))
+	if late, err := s.Settle(ctx, sched, t0.Add(3*time.Hour), false, nil); err != nil || len(late) != 0 {
+		t.Fatalf("a held session joined a posted cutoff: %+v %v", late, err)
+	}
+	next, err := s.Settle(ctx, sched, t0.Add(9*time.Hour), false, nil)
+	must(t, err)
+	if len(next) != 1 || next[0].Key != "2026-11-04T18:00" || !reflect.DeepEqual(ids(next[0]), []string{"h1"}) {
+		t.Fatalf("after the hold: %+v", next)
 	}
 }

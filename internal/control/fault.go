@@ -26,9 +26,10 @@ func FaultID(key string) string {
 }
 
 const (
-	FaultDown         = "down"
-	FaultTimeout      = "timeout"
-	FaultDropResponse = "drop-response"
+	FaultDown            = "down"
+	FaultTimeout         = "timeout"
+	FaultDropResponse    = "drop-response"
+	FaultSettlementDelay = "settlement-delay"
 )
 
 type Fault struct {
@@ -43,7 +44,7 @@ type Fault struct {
 
 func (f *Fault) Live(now time.Time) bool {
 	switch f.Kind {
-	case FaultDown:
+	case FaultDown, FaultSettlementDelay:
 		return f.Until == nil || now.Before(*f.Until)
 	case FaultTimeout, FaultDropResponse:
 		return f.Left > 0
@@ -75,16 +76,20 @@ func (f *Faults) Live(now time.Time) []Fault {
 	return out
 }
 
-func (f *Faults) Clear(now time.Time) int {
+func (f *Faults) Clear(bank string, now time.Time) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cleared := 0
+	keep := []*Fault{}
 	for _, x := range f.list {
-		if x.Live(now) {
+		switch {
+		case bank != "" && x.Bank != bank:
+			keep = append(keep, x)
+		case x.Live(now):
 			cleared++
 		}
 	}
-	f.list = nil
+	f.list = keep
 	return cleared
 }
 
@@ -125,9 +130,12 @@ const MaxFaultFor = 24 * time.Hour
 func NewFault(req FaultRequest, now time.Time) (Fault, error) {
 	f := Fault{Kind: req.Kind, At: now}
 	switch req.Kind {
-	case FaultDown:
+	case FaultDown, FaultSettlementDelay:
 		if req.Outcome != "" || req.Count != nil {
-			return Fault{}, Invalid("a down fault takes only bank and for")
+			return Fault{}, Invalid("a %s fault takes only bank and for", req.Kind)
+		}
+		if req.Kind == FaultSettlementDelay && req.For == "" {
+			return Fault{}, Invalid("a settlement-delay fault needs for, such as 2h")
 		}
 		if req.For != "" {
 			d, err := time.ParseDuration(req.For)
@@ -161,7 +169,7 @@ func NewFault(req FaultRequest, now time.Time) (Fault, error) {
 		}
 		f.Left = 1
 	default:
-		return Fault{}, Invalid("kind %q must be down, timeout or drop-response", req.Kind)
+		return Fault{}, Invalid("kind %q must be down, timeout, drop-response or settlement-delay", req.Kind)
 	}
 	return f, nil
 }
