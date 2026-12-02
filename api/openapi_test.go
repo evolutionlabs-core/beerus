@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +17,7 @@ import (
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
 )
 
-var specs = []string{"nip", "participant", "settlement"}
+var specs = []string{"control", "nip", "participant", "settlement"}
 
 type found struct {
 	method, path string
@@ -198,5 +200,24 @@ func must(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestControlRoutes(t *testing.T) {
+	src, err := os.ReadFile("../internal/core/control.go")
+	must(t, err)
+	var code []string
+	for _, m := range regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) ([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
+		code = append(code, m[1]+" "+m[2])
+	}
+	doc, _ := load(t, "control/openapi.yaml")
+	var spec []string
+	for _, f := range index(t, doc) {
+		spec = append(spec, f.method+" "+f.path)
+	}
+	slices.Sort(code)
+	slices.Sort(spec)
+	if !slices.Equal(code, spec) {
+		t.Fatalf("control routes and api/control/openapi.yaml differ:\ncode %v\nspec %v", code, spec)
 	}
 }

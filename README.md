@@ -83,7 +83,7 @@ beerus info
 
 ## Usage
 
-`beerus help` lists every command. `beerus <command> --help` shows its flags.
+`beerus help` lists every command. `beerus <command> --help` shows its flags. To script Beerus, call the [control API](api/control/README.md).
 
 ### Banks
 

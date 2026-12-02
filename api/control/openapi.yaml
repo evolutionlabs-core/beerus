@@ -1,0 +1,1908 @@
+openapi: 3.1.0
+info:
+  title: Beerus Control API
+  version: 0.4.0
+  summary: 'The local API that runs a Beerus: banks, books, transfers, NIP, faults, setup and Connect.'
+  description: The `beerus` CLI calls this API. Scripts can call it too. See `api/control/README.md` for auth, errors, idempotency and paging.
+  contact:
+    name: Evolution Labs
+    url: https://github.com/evolutionlabs-core/beerus
+  license:
+    name: GNU Affero General Public License v3.0 only
+    identifier: AGPL-3.0-only
+servers:
+- url: http://127.0.0.1:7480
+  description: The control plane on the local machine
+tags:
+- name: system
+  description: Health.
+- name: banks
+  description: Create, cap, suspend, close and purge banks.
+- name: books
+  description: Customers, accounts, cash and statements at one bank.
+- name: transfers
+  description: Quote and send transfers from one bank.
+- name: businesses
+  description: Sponsor-bank businesses and their webhooks.
+- name: nip
+  description: 'NIBSS NIP: participants, positions, sessions and settlement.'
+- name: faults
+  description: Make banks and NIBSS misbehave on purpose.
+- name: setup
+  description: Plan and apply setup files, and read what Beerus created.
+- name: connect
+  description: Connect partners, connections, consents and webhooks.
+security:
+- bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: health
+      tags:
+      - system
+      summary: Check the control plane is up
+      description: Answers while the control plane is serving.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                status: ok
+        default:
+          $ref: '#/components/responses/Error'
+  /banks:
+    get:
+      operationId: listBanks
+      tags:
+      - banks
+      summary: List the banks
+      description: Every bank in this Beerus and its phase. Filter with `state`.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - id: bank-a
+                  name: Bank A
+                  phase: active
+                  online_banking: http://bank-a.localhost:7490
+                  steps: []
+                  port: 7490
+                  api_port: 7491
+                  database: beerus_bank_a
+                warnings: []
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createBank
+      tags:
+      - banks
+      summary: Create a bank
+      description: Starts provisioning a bank. Poll `GET /banks` until its phase is `active`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              name: Bank C
+              type: commercial
+      responses:
+        '202':
+          description: Accepted. The work goes on in the background.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: bank-c
+                name: Bank C
+                phase: provisioning
+                online_banking: http://bank-a.localhost:7490
+                steps: []
+                port: 7490
+                api_port: 7491
+                database: beerus_bank_a
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/net-debit-cap:
+    post:
+      operationId: setNetDebitCap
+      tags:
+      - banks
+      summary: Set a bank's net debit cap
+      description: Sets how far a bank may send over NIP before settlement, and the collateral behind it. Amounts are naira strings.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              cap: '50000.00'
+              collateral: '50000.00'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                bank_id: bank-a
+                nip_code: '000014'
+                net_debit_cap_minor: 5000000
+                cap_source: set
+                collateral_minor: 5000000
+                open_outward_minor: 0
+                open_inward_minor: 0
+                position_minor: 100000
+                headroom_minor: 4900000
+                next_session: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/close:
+    get:
+      operationId: closeImpact
+      tags:
+      - banks
+      summary: Show what closing a bank does
+      description: Lists the accounts, balances and connections a close would touch. Changes nothing.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                bank:
+                  id: bank-a
+                  name: Bank A
+                  phase: active
+                  online_banking: http://bank-a.localhost:7490
+                  steps: []
+                  port: 7490
+                  api_port: 7491
+                  database: beerus_bank_a
+                insured_limit_minor: 500000000
+                deposits_minor: 500000
+                insured_minor: 500000
+                uninsured_minor: 0
+                customers: []
+                accounts: []
+                connections: []
+                partners: []
+                blockers: []
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: closeBank
+      tags:
+      - banks
+      summary: Close a bank
+      description: Starts closing the bank. `money` says what happens to customer money; `to` names the bank that receives it. Read progress with `GET /closures/{id}`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              money: transfer
+              to: bank-b
+      responses:
+        '202':
+          description: Accepted. The work goes on in the background.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: bank
+                id: bank-a
+                generation: 1
+                observed_generation: 1
+                phase: closing
+                allocated: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/purge:
+    get:
+      operationId: purgeImpact
+      tags:
+      - banks
+      summary: Show what purging a closed bank deletes
+      description: Lists the database and files a purge would delete. Changes nothing.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                bank:
+                  id: bank-a
+                  name: Bank A
+                  phase: closed
+                  online_banking: http://bank-a.localhost:7490
+                  steps: []
+                  port: 7490
+                  api_port: 7491
+                  database: beerus_bank_a
+                database: beerus_bank_a
+                connections: 0
+                blockers: []
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: purgeBank
+      tags:
+      - banks
+      summary: Purge a closed bank
+      description: Deletes a closed bank's database and files.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              settle_now: true
+      responses:
+        '202':
+          description: Accepted. The work goes on in the background.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: bank
+                id: bank-a
+                generation: 1
+                observed_generation: 1
+                phase: deleting
+                allocated: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/suspend:
+    post:
+      operationId: suspendBank
+      tags:
+      - banks
+      summary: Suspend a bank
+      description: Stops the bank from sending or receiving NIP transfers until it is resumed.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: bank-a
+                name: Bank A
+                phase: suspended
+                online_banking: http://bank-a.localhost:7490
+                steps: []
+                port: 7490
+                api_port: 7491
+                database: beerus_bank_a
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/resume:
+    post:
+      operationId: resumeBank
+      tags:
+      - banks
+      summary: Resume a bank
+      description: Lets a suspended bank send and receive NIP transfers again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: bank-a
+                name: Bank A
+                phase: active
+                online_banking: http://bank-a.localhost:7490
+                steps: []
+                port: 7490
+                api_port: 7491
+                database: beerus_bank_a
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/customers:
+    get:
+      operationId: listCustomers
+      tags:
+      - books
+      summary: List a bank's customers
+      description: Forwarded to the bank.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - id: cus_ada
+                  name: ADA OBI
+                  phone: 08031234567
+                  bvn: ''
+                  status: active
+                  dob: '1990-04-21'
+                  created_at: '2026-11-14T10:00:00+01:00'
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addCustomer
+      tags:
+      - books
+      summary: Add a customer
+      description: Forwarded to the bank. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              name: ADA OBI
+              phone: 08031234567
+              dob: '1990-04-21'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: cus_ada
+                name: ADA OBI
+                phone: 08031234567
+                bvn: ''
+                status: active
+                dob: '1990-04-21'
+                created_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/customers/{customer_id}/close:
+    post:
+      operationId: closeCustomer
+      tags:
+      - books
+      summary: Close a customer
+      description: Forwarded to the bank. The customer's accounts must be closed first.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: customer_id
+        in: path
+        required: true
+        description: The customer ID.
+        schema:
+          type: string
+        example: cus_ada
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                customer: cus_ada
+                status: closed
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/accounts:
+    get:
+      operationId: listAccounts
+      tags:
+      - books
+      summary: List a bank's accounts
+      description: Forwarded to the bank.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - nuban: '0140000017'
+                  name: ADA OBI
+                  customer: cus_ada
+                  type: savings
+                  status: active
+                  currency: NGN
+                  balance_minor: 500000
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: openAccount
+      tags:
+      - books
+      summary: Open an account
+      description: Forwarded to the bank. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              customer: cus_ada
+              type: savings
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                nuban: '0140000017'
+                name: ADA OBI
+                customer: cus_ada
+                type: savings
+                status: active
+                currency: NGN
+                balance_minor: 500000
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/accounts/{nuban}/close:
+    post:
+      operationId: closeAccount
+      tags:
+      - books
+      summary: Close an account
+      description: Forwarded to the bank. The balance must be zero.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: nuban
+        in: path
+        required: true
+        description: The 10-digit account number.
+        schema:
+          type: string
+        example: '0140000017'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                nuban: '0140000017'
+                status: closed
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/accounts/{nuban}/statement:
+    get:
+      operationId: statement
+      tags:
+      - books
+      summary: Read an account's statement
+      description: Forwarded to the bank. Newest entries last.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: nuban
+        in: path
+        required: true
+        description: The 10-digit account number.
+        schema:
+          type: string
+        example: '0140000017'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - seq: 1
+                  amount_minor: 500000
+                  balance_after_minor: 500000
+                  posted_at: '2026-11-14T10:00:00+01:00'
+                  value_date: '2026-11-14'
+                  narration: Cash deposit
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/deposits:
+    post:
+      operationId: deposit
+      tags:
+      - books
+      summary: Deposit cash
+      description: Forwarded to the bank. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              account: '0140000017'
+              amount: '5000.00'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: deposit
+                account: '0140000017'
+                amount_minor: 500000
+                balance_minor: 500000
+                replayed: false
+                posted_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/withdrawals:
+    post:
+      operationId: withdraw
+      tags:
+      - books
+      summary: Withdraw cash
+      description: Forwarded to the bank. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              account: '0140000017'
+              amount: '1000.00'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: withdrawal
+                account: '0140000017'
+                amount_minor: 100000
+                balance_minor: 400000
+                replayed: false
+                posted_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/transfers/quote:
+    post:
+      operationId: quoteTransfer
+      tags:
+      - transfers
+      summary: Quote a transfer
+      description: Forwarded to the bank. Gives the fees and the recipient's name. Moves nothing.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              from: '0140000017'
+              to_bank: bank-b
+              to: '0150000014'
+              amount: '1000.00'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: nip
+                from_bank: bank-a
+                from: '0140000017'
+                to_bank: bank-b
+                to: '0150000014'
+                to_name: BOLA ADE
+                session_id: ''
+                status: quote
+                response_code: ''
+                amount_minor: 100000
+                fee_minor: 1075
+                vat_minor: 81
+                stamp_duty_minor: 0
+                total_debit_minor: 101156
+                sender_balance_after_minor: 398844
+                at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/transfers:
+    post:
+      operationId: transfer
+      tags:
+      - transfers
+      summary: Send a transfer
+      description: Forwarded to the bank. Same bank is internal; another bank goes over NIP. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              from: '0140000017'
+              to_bank: bank-b
+              to: '0150000014'
+              amount: '1000.00'
+              narration: rent
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: nip
+                from_bank: bank-a
+                from: '0140000017'
+                to_bank: bank-b
+                to: '0150000014'
+                to_name: BOLA ADE
+                session_id: '000014261114100000000000000001'
+                status: success
+                response_code: '00'
+                amount_minor: 100000
+                fee_minor: 1075
+                vat_minor: 81
+                stamp_duty_minor: 0
+                total_debit_minor: 101156
+                sender_balance_after_minor: 398844
+                at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/businesses:
+    get:
+      operationId: listBusinesses
+      tags:
+      - businesses
+      summary: List a bank's businesses
+      description: Forwarded to the bank. Filter with `status`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - id: biz_01
+                  name: APP_NAME
+                  pool_nuban: '0140000024'
+                  status: active
+                  created_at: '2026-11-14T10:00:00+01:00'
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addBusiness
+      tags:
+      - businesses
+      summary: Add a business
+      description: Forwarded to the bank. Opens the pool account and returns the business key once. Needs an `Idempotency-Key`.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              name: APP_NAME
+              webhook_url: https://app.example/hooks
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: biz_01
+                name: APP_NAME
+                pool_nuban: '0140000024'
+                status: active
+                created_at: '2026-11-14T10:00:00+01:00'
+                key: BUSINESS_KEY
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/businesses/{business_id}/rekey:
+    post:
+      operationId: rekeyBusiness
+      tags:
+      - businesses
+      summary: Give a business a new key
+      description: Forwarded to the bank. The old key stops working.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: business_id
+        in: path
+        required: true
+        description: The business ID.
+        schema:
+          type: string
+        example: biz_01
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: biz_01
+                key: BUSINESS_KEY
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/businesses/{business_id}/remove:
+    post:
+      operationId: removeBusiness
+      tags:
+      - businesses
+      summary: Remove a business
+      description: Forwarded to the bank. The pool must be empty and every virtual account closed.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: business_id
+        in: path
+        required: true
+        description: The business ID.
+        schema:
+          type: string
+        example: biz_01
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: biz_01
+                status: removed
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/webhooks:
+    get:
+      operationId: listBusinessWebhooks
+      tags:
+      - businesses
+      summary: List business webhooks
+      description: Forwarded to the bank. Also gives the public key that signs them.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - id: whk_01
+                  business_id: biz_01
+                  event: transfer.credit
+                  body:
+                    type: transfer.credit
+                  status: delivered
+                  attempts: 1
+                  last_status: 200
+                  last_error: ''
+                  next_at: '2026-11-14T10:00:00+01:00'
+                  created_at: '2026-11-14T10:00:00+01:00'
+                next_cursor: ''
+                public_key: whpk_PUBLIC_KEY
+        default:
+          $ref: '#/components/responses/Error'
+  /banks/{id}/webhooks/{webhook_id}/replay:
+    post:
+      operationId: replayBusinessWebhook
+      tags:
+      - businesses
+      summary: Send a business webhook again
+      description: Forwarded to the bank.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      - name: webhook_id
+        in: path
+        required: true
+        description: The business webhook ID.
+        schema:
+          type: string
+        example: whk_01
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: whk_01
+                status: pending
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/participants:
+    get:
+      operationId: nipParticipants
+      tags:
+      - nip
+      summary: List NIP participants
+      description: Every bank NIBSS routes to, with its code.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - nip_code: '000014'
+                  name: Bank A
+                  bank_id: bank-a
+                  status: active
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/name-enquiry:
+    get:
+      operationId: nameEnquiry
+      tags:
+      - nip
+      summary: Look up an account name
+      description: Asks NIBSS for the name on an account at any bank.
+      parameters:
+      - name: bank_code
+        in: query
+        required: true
+        description: The 6-digit NIP code of the bank.
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+        example: '000015'
+      - name: account_number
+        in: query
+        required: true
+        description: The 10-digit account number.
+        schema:
+          type: string
+          pattern: ^[0-9]{10}$
+        example: '0150000014'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                response_code: '00'
+                message: Approved
+                bank_code: '000015'
+                bank_name: Bank B
+                account_number: '0150000014'
+                account_name: BOLA ADE
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/positions:
+    get:
+      operationId: nipPositions
+      tags:
+      - nip
+      summary: Read NIP net positions
+      description: Each bank's position, cap and headroom before the next settlement session.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - bank_id: bank-a
+                  nip_code: '000014'
+                  net_debit_cap_minor: 5000000
+                  cap_source: set
+                  collateral_minor: 5000000
+                  open_outward_minor: 0
+                  open_inward_minor: 0
+                  position_minor: 100000
+                  headroom_minor: 4900000
+                  next_session: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/settlement:
+    get:
+      operationId: nipSettlement
+      tags:
+      - nip
+      summary: Read the settlement check
+      description: How many settlement sessions ran, any problems, and any bank whose settlement is held.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                sessions: 3
+                problems: []
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/settle-now:
+    post:
+      operationId: settleNow
+      tags:
+      - nip
+      summary: Settle now
+      description: Runs an ad hoc settlement session for everything unsettled.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                settled_sessions: 1
+                at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/sessions/{id}:
+    get:
+      operationId: nipSession
+      tags:
+      - nip
+      summary: Read a NIP session
+      description: One NIP session by its 30-digit session ID.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: '000014261114100000000000000001'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                session_id: '000014261114100000000000000001'
+                from_code: '000014'
+                to_code: '000015'
+                from_nuban: '0140000017'
+                to_nuban: '0150000014'
+                amount_minor: 100000
+                narration: rent
+                status: success
+                tsq_attempts: 0
+                created_at: '2026-11-14T10:00:00+01:00'
+                resolved_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /nip/sessions/{id}/status:
+    post:
+      operationId: nipSessionStatus
+      tags:
+      - nip
+      summary: Ask NIBSS for a session's status
+      description: A transaction status query (TSQ) for one session.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: '000014261114100000000000000001'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                session_id: '000014261114100000000000000001'
+                from_code: '000014'
+                to_code: '000015'
+                from_nuban: '0140000017'
+                to_nuban: '0150000014'
+                amount_minor: 100000
+                narration: rent
+                status: success
+                tsq_attempts: 0
+                created_at: '2026-11-14T10:00:00+01:00'
+                resolved_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /faults:
+    get:
+      operationId: listFaults
+      tags:
+      - faults
+      summary: List live faults
+      description: Faults that will still fire, in each bank and at NIBSS.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - id: flt_01
+                  kind: timeout
+                  bank: bank-a
+                  left: 1
+                  created_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addFault
+      tags:
+      - faults
+      summary: Add a fault
+      description: '`kind` is `timeout`, `drop-response`, `down` or `settlement-delay`. `settlement-delay` needs `for`, at most 24h.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              kind: timeout
+              bank: bank-a
+              count: 1
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: flt_01
+                kind: timeout
+                bank: bank-a
+                left: 1
+                created_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: clearFaults
+      tags:
+      - faults
+      summary: Clear every fault
+      description: Removes every fault, and releases any settlement hold.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                cleared: 1
+        default:
+          $ref: '#/components/responses/Error'
+  /plan:
+    post:
+      operationId: plan
+      tags:
+      - setup
+      summary: Plan a setup file
+      description: Shows what applying the setup file would change. Changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              file: setup.yaml
+              spec: |
+                version: 1
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                changed: true
+                text: |
+                  + bank bank-c (Bank C)
+                actions:
+                - kind: bank
+                  op: create
+                  id: bank-c
+        default:
+          $ref: '#/components/responses/Error'
+  /apply:
+    post:
+      operationId: apply
+      tags:
+      - setup
+      summary: Apply a setup file
+      description: Makes Beerus match the setup file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              file: setup.yaml
+              spec: |
+                version: 1
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                changed: true
+                text: |
+                  + bank bank-c (Bank C)
+                actions:
+                - kind: bank
+                  op: create
+                  id: bank-c
+        default:
+          $ref: '#/components/responses/Error'
+  /resources:
+    get:
+      operationId: listResources
+      tags:
+      - setup
+      summary: List resources
+      description: Everything Beerus created. Filter with `kind`.
+      parameters:
+      - name: kind
+        in: query
+        description: Only resources of this kind.
+        schema:
+          type: string
+        example: bank
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - kind: bank
+                  id: bank-a
+                  generation: 1
+                  observed_generation: 1
+                  phase: ready
+                  allocated: {}
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+  /resources/{kind}/{id}:
+    get:
+      operationId: resource
+      tags:
+      - setup
+      summary: Read a resource
+      description: One resource and its steps.
+      parameters:
+      - name: kind
+        in: path
+        required: true
+        description: The resource kind.
+        schema:
+          type: string
+        example: bank
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                kind: bank
+                id: bank-a
+                generation: 1
+                observed_generation: 1
+                phase: ready
+                allocated: {}
+        default:
+          $ref: '#/components/responses/Error'
+  /closures/{id}:
+    get:
+      operationId: closure
+      tags:
+      - setup
+      summary: Read a bank closure
+      description: What happened to each customer's money when the bank closed.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: bank-a
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                bank: bank-a
+                name: Bank A
+                closed_at: '2026-11-14T10:00:00+01:00'
+                lines:
+                - customer: cus_ada
+                  name: ADA OBI
+                  nuban: '0140000017'
+                  outcome: transferred
+                  amount_minor: 500000
+                  to_bank: bank-b
+                  to_bank_name: Bank B
+                  to_nuban: '0150000014'
+        default:
+          $ref: '#/components/responses/Error'
+  /sync:
+    post:
+      operationId: sync
+      tags:
+      - connect
+      summary: Sync Connect
+      description: Pushes the latest bank data to Connect.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                status: synced
+        default:
+          $ref: '#/components/responses/Error'
+  /connections:
+    get:
+      operationId: listConnections
+      tags:
+      - connect
+      summary: List Connect connections
+      description: Every connection a user made through Connect.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - id: conn_01
+                  status: active
+                  institution:
+                    id: bank-a
+                    name: Bank A
+                  user_id: user-1
+                  start_date: '2026-11-01'
+                  effective_start_date: '2026-11-01'
+                  consent_expires_at: '2027-05-14T10:00:00+01:00'
+                  last_synced_at: '2026-11-14T10:00:00+01:00'
+                  created_at: '2026-11-14T10:00:00+01:00'
+                  partner_id: APP_NAME
+                  customer_id: cus_ada
+                  account_ids:
+                  - acc_01
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/{id}/revoke:
+    post:
+      operationId: revokeConnection
+      tags:
+      - connect
+      summary: Revoke a connection
+      description: Ends the connection and its consent.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: conn_01
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                status: revoked
+        default:
+          $ref: '#/components/responses/Error'
+  /partners:
+    post:
+      operationId: addPartner
+      tags:
+      - connect
+      summary: Add a partner
+      description: Adds an app that uses Connect. The secret is shown once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              id: APP_NAME
+              name: APP_NAME
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                client_id: APP_NAME
+                secret: PARTNER_SECRET
+        default:
+          $ref: '#/components/responses/Error'
+  /partners/{id}/rotate-key:
+    post:
+      operationId: rotatePartnerKey
+      tags:
+      - connect
+      summary: Rotate a partner's key
+      description: Gives the app a new secret, shown once. The old one stops working.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: APP_NAME
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                client_id: APP_NAME
+                secret: PARTNER_SECRET
+        default:
+          $ref: '#/components/responses/Error'
+  /partners/{id}:
+    delete:
+      operationId: removePartner
+      tags:
+      - connect
+      summary: Remove a partner
+      description: Removes the app and revokes its connections.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: APP_NAME
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: APP_NAME
+                status: removed
+        default:
+          $ref: '#/components/responses/Error'
+  /registry/clients:
+    get:
+      operationId: listRegistryClients
+      tags:
+      - connect
+      summary: List open banking clients
+      description: Clients in the open banking registry.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                data:
+                - id: APP_NAME
+                  name: APP_NAME
+                  legal_name: APP_NAME Ltd
+                  registry_id: reg_01
+                  cac: RC000000
+                  role: aisp
+                  cert_cn: APP_NAME
+                  jwk:
+                    kty: EC
+                  redirect_uris:
+                  - https://app.example/callback
+                  registered_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addRegistryClient
+      tags:
+      - connect
+      summary: Register an open banking client
+      description: Adds a client to the open banking registry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Object'
+            example:
+              id: APP_NAME
+              name: APP_NAME
+              legal_name: APP_NAME Ltd
+              cac: RC000000
+              cert_cn: APP_NAME
+              public_key_pem: |
+                -----BEGIN PUBLIC KEY-----
+                ...
+                -----END PUBLIC KEY-----
+              redirect_uris:
+              - https://example.com/callback
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                id: APP_NAME
+                name: APP_NAME
+                legal_name: APP_NAME Ltd
+                registry_id: reg_01
+                cac: RC000000
+                role: aisp
+                cert_cn: APP_NAME
+                jwk:
+                  kty: EC
+                redirect_uris:
+                - https://app.example/callback
+                registered_at: '2026-11-14T10:00:00+01:00'
+        default:
+          $ref: '#/components/responses/Error'
+  /registry/consents:
+    get:
+      operationId: listConsents
+      tags:
+      - connect
+      summary: List consents
+      description: Consent changes NIBSS has seen, oldest first. Filter with `bank`.
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - seq: 1
+                  bank: bank-a
+                  incarnation: inc_01
+                  consent_id: cst_01
+                  client_id: APP_NAME
+                  partner_id: APP_NAME
+                  status: authorised
+                  via: widget
+                  changed_at: '2026-11-14T10:00:00+01:00'
+                  source_seq: 1
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+  /webhooks/deliveries:
+    get:
+      operationId: listDeliveries
+      tags:
+      - connect
+      summary: List Connect webhook deliveries
+      description: Connect's webhooks to partners, newest first.
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+              example:
+                data:
+                - id: dlv_01
+                  type: connection.synced
+                  status: delivered
+                  attempts: 1
+                  last_status: 200
+                  last_error: ''
+                  body:
+                    type: connection.synced
+                  created_at: '2026-11-14T10:00:00+01:00'
+                next_cursor: ''
+        default:
+          $ref: '#/components/responses/Error'
+  /webhooks/deliveries/{id}/replay:
+    post:
+      operationId: replayDelivery
+      tags:
+      - connect
+      summary: Send a Connect webhook again
+      description: Queues the delivery to be sent again.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The bank, session, connection, partner or resource ID.
+        schema:
+          type: string
+        example: dlv_01
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Object'
+              example:
+                status: pending
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The control token, from the `control-token` file of the Beerus directory.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 1 to 255 characters. A repeat with the same key and body returns the first result.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: dep-1
+    Limit:
+      name: limit
+      in: query
+      description: Rows per page, 1 to 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+      example: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the page before.
+      schema:
+        type: string
+      example: c1
+  schemas:
+    Object:
+      type: object
+      description: A JSON object. The example shows its fields.
+    Page:
+      type: object
+      description: One page of a list. An empty `next_cursor` means the last page.
+      required:
+      - data
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+        next_cursor:
+          type: string
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - request_id
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+  responses:
+    Error:
+      description: An error. Branch on `code`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: bank_not_active
+              message: Bank A is closing.
+              request_id: req_01
