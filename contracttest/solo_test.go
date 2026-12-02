@@ -669,7 +669,7 @@ func TestSoloNIBSS(t *testing.T) {
 			put("remove", "removed", 200, entryB("removed")),
 			{name: "the directory no longer admits it", client: s.clients["bank-b"], method: "GET", url: s.dirURL + "/v1/banks", status: 403, want: soloErr("forbidden", "bank-b may not read the bank directory. It is not a bank NIBSS knows.")},
 		})
-		s.onlyFiles([]string{"banks", "banks/bank-a", "banks/bank-a/bank.json", "banks/bank-a/control-token", "banks/bank-b", "banks/bank-b/bank.json", "banks/bank-b/control-token", "nibss", "nibss/control-token", "nibss/nibss.json"}, "nibss/nibss.json", "nibss/control-token")
+		s.onlyFiles([]string{"banks", "banks/bank-a", "banks/bank-a/bank.json", "banks/bank-a/control-token", "banks/bank-a/webhook", "banks/bank-a/webhook/public.key", "banks/bank-a/webhook/signing.key", "banks/bank-b", "banks/bank-b/bank.json", "banks/bank-b/control-token", "banks/bank-b/webhook", "banks/bank-b/webhook/public.key", "banks/bank-b/webhook/signing.key", "nibss", "nibss/control-token", "nibss/nibss.json"}, "nibss/nibss.json", "nibss/control-token", "banks/bank-a/webhook/signing.key", "banks/bank-b/webhook/signing.key")
 	})
 
 	t.Run("settlement reports reach their own bank", func(t *testing.T) {
