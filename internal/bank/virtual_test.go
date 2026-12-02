@@ -6,7 +6,6 @@ import (
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/bank/banktest"
-	"github.com/evolutionlabs-core/beerus/internal/bank/ledger"
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/nip"
 )
@@ -45,7 +44,7 @@ func TestVirtualAccounts(t *testing.T) {
 		{"same ref, other name", func() error {
 			_, err := b.AddVirtualAccount(ctx, bz.ID, "ada-1", "OTHER", t0)
 			return err
-		}, ledger.ErrIdempotency, "virtual account ada-1: " + ledger.ErrIdempotency.Error()},
+		}, bank.ErrCustomerRefTaken, "bank: customer_ref is taken: customer_ref ada-1 already belongs to ADA OBI; use another customer_ref"},
 		{"name enquiry", func() error {
 			name, err := b.NameEnquiry(ctx, va.AccountNumber)
 			if err == nil && name != "APP NAME/ADA OBI" {
@@ -60,7 +59,7 @@ func TestVirtualAccounts(t *testing.T) {
 			}
 			return err
 		}, nil, ""},
-		{"remove the business while the account is open", func() error { return b.RemoveBusiness(ctx, bz.ID, t0) }, bank.ErrOpenAccounts, "bank: customer has open accounts: business " + bz.ID + " still has 1 open virtual account; close them first"},
+		{"remove the business while the account is open", func() error { return b.RemoveBusiness(ctx, bz.ID, t0) }, bank.ErrOpenVirtualAccounts, "bank: open virtual accounts: business " + bz.ID + " still has 1 open virtual account; close them first"},
 		{"close", func() error { return b.CloseVirtualAccount(ctx, bz.ID, "ada-1", t0) }, nil, ""},
 		{"close again", func() error { return b.CloseVirtualAccount(ctx, bz.ID, "ada-1", t0) }, nil, ""},
 		{"name enquiry after close", func() error {

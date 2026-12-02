@@ -303,6 +303,10 @@ func WriteBankingError(w http.ResponseWriter, r *http.Request, log *slog.Logger,
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such business.")
 	case errors.Is(err, bank.ErrUnknownVirtualAccount):
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No virtual account has that customer_ref.")
+	case errors.Is(err, bank.ErrCustomerRefTaken):
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "customer_ref_taken", clean(err))
+	case errors.Is(err, bank.ErrOpenVirtualAccounts):
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "open_accounts", clean(err))
 	case errors.Is(err, bank.ErrBusinessAdded):
 		web.WriteError(w, r, http.StatusConflict, "business_exists", clean(err))
 	case errors.Is(err, bank.ErrUnknownCustomer):

@@ -18,7 +18,11 @@ const (
 	VirtualClosed = "closed"
 )
 
-var ErrUnknownVirtualAccount = errors.New("bank: unknown virtual account")
+var (
+	ErrUnknownVirtualAccount = errors.New("bank: unknown virtual account")
+	ErrCustomerRefTaken      = errors.New("bank: customer_ref is taken")
+	ErrOpenVirtualAccounts   = errors.New("bank: open virtual accounts")
+)
 
 type VirtualAccount struct {
 	CustomerRef   string     `json:"customer_ref"`
@@ -58,6 +62,12 @@ func (b *Bank) AddVirtualAccount(ctx context.Context, business, ref, name string
 	case at.IsZero():
 		return VirtualAccount{}, invalid("time is empty")
 	}
+	if err := b.priorVirtual(ctx, business, ref, name); !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
+			return VirtualAccount{}, err
+		}
+		return b.virtualAccount(ctx, business, ref)
+	}
 	tx, err := b.L.Pool().Begin(ctx)
 	if err != nil {
 		return VirtualAccount{}, fmt.Errorf("begin add virtual account: %w", err)
@@ -89,14 +99,25 @@ func (b *Bank) AddVirtualAccount(ctx context.Context, business, ref, name string
 	if err := tx.Rollback(ctx); err != nil {
 		return VirtualAccount{}, fmt.Errorf("roll back add virtual account: %w", err)
 	}
-	var prior string
-	if err := b.L.Pool().QueryRow(ctx, `SELECT name FROM virtual_accounts WHERE business_id = $1 AND customer_ref = $2`, business, ref).Scan(&prior); err != nil {
-		return VirtualAccount{}, fmt.Errorf("read virtual account %s: %w", ref, err)
-	}
-	if prior != name {
-		return VirtualAccount{}, fmt.Errorf("virtual account %s: %w", ref, ledger.ErrIdempotency)
+	if err := b.priorVirtual(ctx, business, ref, name); err != nil {
+		return VirtualAccount{}, err
 	}
 	return b.virtualAccount(ctx, business, ref)
+}
+
+func (b *Bank) priorVirtual(ctx context.Context, business, ref, name string) error {
+	var prior string
+	err := b.L.Pool().QueryRow(ctx, `SELECT name FROM virtual_accounts WHERE business_id = $1 AND customer_ref = $2`, business, ref).Scan(&prior)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("read virtual account %s: %w", ref, err)
+	}
+	if prior != name {
+		return fmt.Errorf("%w: customer_ref %s already belongs to %s; use another customer_ref", ErrCustomerRefTaken, ref, prior)
+	}
+	return nil
 }
 
 func (b *Bank) CloseVirtualAccount(ctx context.Context, business, ref string, at time.Time) error {
