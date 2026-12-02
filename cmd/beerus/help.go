@@ -105,6 +105,7 @@ func commands() []command {
 		{"fault", groupFaults, "Make a bank go down or time out", "", cmdFault},
 		{"fault down", "", "Take a bank down", "fault down [options]", nil},
 		{"fault timeout", "", "Make transfers time out", "fault timeout --outcome credited|failed|unknown [options]", nil},
+		{"fault drop-response", "", "Let the next transfer go through but drop its answer", "fault drop-response [options]", nil},
 		{"fault list", "", "List active faults", "fault list [options]", nil},
 		{"fault clear", "", "Clear active faults", "fault clear [options]", nil},
 

@@ -34,7 +34,7 @@ type Source interface {
 	Book(id string) (Book, error)
 	Empty() bool
 	Refusing(id string) bool
-	TakeTimeout(id string) (string, bool)
+	TakeFault(id, kind string) (string, bool)
 }
 
 type Banking struct {
@@ -536,7 +536,7 @@ func (s *Banking) NIP(id string) http.Handler {
 		}
 		h := serve(bk.Bank)
 		if holdsCredit(r) && r.Header.Get(config.CallerHeader) == config.NIBSSID {
-			if outcome, held := s.Src.TakeTimeout(id); held {
+			if outcome, held := s.Src.TakeFault(id, control.FaultTimeout); held {
 				s.hold(w, r, h, outcome)
 				return
 			}
@@ -562,6 +562,34 @@ func (d discard) Write(b []byte) (int, error) {
 }
 
 func (d discard) WriteHeader(int) {}
+
+func (s *Banking) dropping(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, drop := s.Src.TakeFault(s.bankIDOf(r), control.FaultDropResponse); !drop {
+			next(w, r)
+			return
+		}
+		next(discard{header: http.Header{}}, r)
+		timer := time.NewTimer(holdLimit)
+		defer timer.Stop()
+		select {
+		case <-r.Context().Done():
+		case <-timer.C:
+		}
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			return
+		}
+		conn, _, err := hj.Hijack()
+		if err != nil {
+			s.Log.Warn("dropped answer not cut", "path", r.URL.Path, "err", err)
+			return
+		}
+		if err := conn.Close(); err != nil {
+			s.Log.Warn("dropped answer not cut", "path", r.URL.Path, "err", err)
+		}
+	}
+}
 
 func (s *Banking) hold(w http.ResponseWriter, r *http.Request, h http.Handler, outcome string) {
 	if outcome == nip.OutcomeCredited && r.Method == http.MethodPost {
