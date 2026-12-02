@@ -372,9 +372,7 @@ func businessStatement(ctx context.Context, bk Book, bz bank.Business, limit int
 	}
 	out := make([]businessLine, 0, len(lines))
 	for _, l := range lines {
-		ev := l.Event
-		out = append(out, businessLine{StatementLine: StatementLine{Seq: ev.Seq, Amount: ev.Amount, BalanceAfter: ev.BalanceAfter, PostedAt: ev.PostedAt, ValueDate: ev.ValueDate.String(), Narration: ev.Narration, SessionID: ev.SessionID},
-			AccountNumber: l.AccountNumber, CustomerRef: l.CustomerRef})
+		out = append(out, businessLine{StatementLine: statementLine(l.Event), AccountNumber: l.AccountNumber, CustomerRef: l.CustomerRef})
 	}
 	return out, next, nil
 }

@@ -222,9 +222,13 @@ func (s *Banking) Statement(ctx context.Context, bankID, nuban string, from, to 
 	}
 	data := make([]StatementLine, 0, len(evs))
 	for _, ev := range evs {
-		data = append(data, StatementLine{Seq: ev.Seq, Amount: ev.Amount, BalanceAfter: ev.BalanceAfter, PostedAt: ev.PostedAt, ValueDate: ev.ValueDate.String(), Narration: ev.Narration, SessionID: ev.SessionID})
+		data = append(data, statementLine(ev))
 	}
 	return data, next, nil
+}
+
+func statementLine(ev ledger.Event) StatementLine {
+	return StatementLine{Seq: ev.Seq, Amount: ev.Amount, BalanceAfter: ev.BalanceAfter, PostedAt: ev.PostedAt, ValueDate: ev.ValueDate.String(), Narration: ev.Narration, SessionID: ev.SessionID}
 }
 
 func (s *Banking) Cash(ctx context.Context, bankID, kind string, req CashRequest) (CashResult, error) {
