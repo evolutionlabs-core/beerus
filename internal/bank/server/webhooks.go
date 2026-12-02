@@ -17,13 +17,14 @@ import (
 )
 
 const (
-	webhookPoll      = 2 * time.Second
-	webhookBatch     = 50
-	webhookKeep      = 7 * 24 * time.Hour
-	webhookTimeout   = 10 * time.Second
-	webhookIdle      = 90 * time.Second
-	webhookReplyMax  = 1 << 16
-	webhookUserAgent = "Beerus-Business-Webhooks/1"
+	webhookPoll       = 2 * time.Second
+	webhookBatch      = 50
+	webhookKeep       = 7 * 24 * time.Hour
+	webhookKeepFailed = 30 * 24 * time.Hour
+	webhookTimeout    = 10 * time.Second
+	webhookIdle       = 90 * time.Second
+	webhookReplyMax   = 1 << 16
+	webhookUserAgent  = "Beerus-Business-Webhooks/1"
 )
 
 type Webhooks struct {
@@ -74,7 +75,7 @@ func (h *Webhooks) tick(ctx context.Context) error {
 			return err
 		}
 	}
-	return b.SweepWebhooks(ctx, now.Add(-webhookKeep))
+	return b.SweepWebhooks(ctx, now.Add(-webhookKeep), now.Add(-webhookKeepFailed))
 }
 
 func (h *Webhooks) post(ctx context.Context, w bank.Webhook) (int, string) {

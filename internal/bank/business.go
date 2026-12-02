@@ -44,7 +44,7 @@ func scanBusiness(row pgx.Row) (Business, error) {
 	return bz, err
 }
 
-func (b *Bank) priorBusiness(ctx context.Context, key, name string) error {
+func (b *Bank) priorBusiness(ctx context.Context, key, name, webhookURL string) error {
 	bz, err := scanBusiness(b.L.Pool().QueryRow(ctx, `SELECT `+businessCols+businessFrom+` WHERE b.idempotency_key = $1`, key))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -52,7 +52,7 @@ func (b *Bank) priorBusiness(ctx context.Context, key, name string) error {
 	if err != nil {
 		return fmt.Errorf("read business: %w", err)
 	}
-	if bz.Name != name {
+	if bz.Name != name || bz.WebhookURL != webhookURL {
 		return fmt.Errorf("add business %s: %w", bz.ID, ledger.ErrIdempotency)
 	}
 	return fmt.Errorf("%w: %s; run beerus business rekey %s for a new key", ErrBusinessAdded, bz.ID, bz.ID)
@@ -73,7 +73,7 @@ func (b *Bank) AddBusiness(ctx context.Context, key, name, webhookURL, keyHash s
 	if _, err := world.NormaliseBankCode(b.P.NUBANCode); err != nil {
 		return Business{}, fmt.Errorf("add business: %w", err)
 	}
-	if err := b.priorBusiness(ctx, key, name); !errors.Is(err, pgx.ErrNoRows) {
+	if err := b.priorBusiness(ctx, key, name, webhookURL); !errors.Is(err, pgx.ErrNoRows) {
 		return Business{}, err
 	}
 	pool := b.L.Pool()
@@ -96,7 +96,7 @@ func (b *Bank) AddBusiness(ctx context.Context, key, name, webhookURL, keyHash s
 		if err := tx.Rollback(ctx); err != nil {
 			return Business{}, fmt.Errorf("roll back add business: %w", err)
 		}
-		return Business{}, b.priorBusiness(ctx, key, name)
+		return Business{}, b.priorBusiness(ctx, key, name, webhookURL)
 	}
 	bz, err := scanBusiness(tx.QueryRow(ctx, `SELECT `+businessCols+businessFrom+` WHERE b.id = $1`, id))
 	if err != nil {

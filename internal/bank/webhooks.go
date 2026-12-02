@@ -82,7 +82,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, business, id, event string, body an
 		return fmt.Errorf("encode webhook %s: %w", id, err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO business_webhooks (id, business_id, event, body, next_at, created_at)
-		SELECT $1, id, $3, $4, $5, $5 FROM businesses WHERE id = $2 AND webhook_url IS NOT NULL ON CONFLICT (id) DO NOTHING`,
+		SELECT $1, id, $3, $4, $5, $5 FROM businesses WHERE id = $2 AND status = 'active' AND webhook_url IS NOT NULL ON CONFLICT (id) DO NOTHING`,
 		id, business, event, raw, at); err != nil {
 		return fmt.Errorf("queue webhook %s: %w", id, err)
 	}
@@ -169,7 +169,7 @@ func collectWebhooks(rows pgx.Rows, limit int) ([]Webhook, string, error) {
 }
 
 func (b *Bank) DueWebhooks(ctx context.Context, at time.Time, limit int) ([]Webhook, error) {
-	rows, err := b.L.Pool().Query(ctx, `SELECT `+webhookCols+webhookFrom+` WHERE w.status = $1 AND w.next_at <= $2 ORDER BY w.next_at, w.id LIMIT $3`, WebhookPending, at, limit)
+	rows, err := b.L.Pool().Query(ctx, `SELECT `+webhookCols+webhookFrom+` WHERE w.status = $1 AND w.next_at <= $2 AND b.status = $4 AND b.webhook_url IS NOT NULL ORDER BY w.next_at, w.id LIMIT $3`, WebhookPending, at, limit, BusinessActive)
 	if err != nil {
 		return nil, fmt.Errorf("list due webhooks: %w", err)
 	}
@@ -209,8 +209,8 @@ func (b *Bank) ReplayWebhook(ctx context.Context, id string, at time.Time) error
 	return nil
 }
 
-func (b *Bank) SweepWebhooks(ctx context.Context, before time.Time) error {
-	if _, err := b.L.Pool().Exec(ctx, `DELETE FROM business_webhooks WHERE status = $1 AND next_at < $2`, webhookDelivered, before); err != nil {
+func (b *Bank) SweepWebhooks(ctx context.Context, delivered, failed time.Time) error {
+	if _, err := b.L.Pool().Exec(ctx, `DELETE FROM business_webhooks WHERE (status = $1 AND next_at < $2) OR (status = $3 AND next_at < $4)`, webhookDelivered, delivered, webhookFailed, failed); err != nil {
 		return fmt.Errorf("sweep webhooks: %w", err)
 	}
 	return nil

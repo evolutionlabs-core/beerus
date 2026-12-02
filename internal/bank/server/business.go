@@ -92,7 +92,7 @@ func (s *Banking) HandleAddBusiness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.WebhookURL != "" && !validWebhookURL(req.WebhookURL) {
-		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", "webhook_url must be an http or https URL.")
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "invalid_request", "webhook_url must start with http:// or https://, like https://app.example/hooks.")
 		return
 	}
 	bz, err := s.AddBusiness(r.Context(), s.bankIDOf(r), key, req.Name, req.WebhookURL)

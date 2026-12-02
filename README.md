@@ -143,7 +143,7 @@ The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks ar
 
 Virtual accounts take no BVN; real partner banks require one. A closed `customer_ref` can't be given a new number, so use a new `customer_ref`.
 
-With a webhook URL, the bank sends `transfer.credited` when money arrives in the pool or a virtual account, and `transfer.succeeded` or `transfer.failed` when a NIP send from the pool finishes. Each one is signed with the bank's key using the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. `beerus business webhooks` prints the public key to check them with. A webhook is retried with backoff for about 3 days, then marked failed; `replay` sends it again. Same-bank sends and sends refused before any debit get their answer at once and send no webhook.
+With a webhook URL, the bank sends `transfer.credited` when money arrives in the pool or a virtual account, and `transfer.succeeded` or `transfer.failed` when a NIP send from the pool finishes. Each one is signed with the bank's key using the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. `beerus business webhooks` prints the public key to check them with. A webhook is retried with backoff for about 3 days, then marked failed; `replay` sends it again. Delivered webhooks are kept 7 days and failed ones 30 days. A removed business gets no more webhooks. Same-bank sends and sends refused before any debit get their answer at once and send no webhook.
 
 ### Cash
 

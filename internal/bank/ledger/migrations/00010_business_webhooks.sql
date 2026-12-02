@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS business_webhooks (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS business_webhooks_seq ON business_webhooks (seq);
-CREATE INDEX IF NOT EXISTS business_webhooks_due ON business_webhooks (next_at, id) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS business_webhooks_due ON business_webhooks (status, next_at, id);
 
 -- +goose Down
 DROP TABLE IF EXISTS business_webhooks;
