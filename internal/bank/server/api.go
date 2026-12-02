@@ -301,7 +301,7 @@ func (s *Server) setFault(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) clearFaults(w http.ResponseWriter, r *http.Request) {
 	prefix := strings.Join([]string{web.ControlOwner, http.MethodPost, "/v1/faults", ""}, " ")
-	cleared := s.faults.Clear("", s.clock.Now())
+	cleared := s.faults.Clear(s.clock.Now())
 	s.mu.Lock()
 	for scope := range s.replays {
 		if strings.HasPrefix(scope, prefix) {

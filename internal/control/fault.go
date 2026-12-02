@@ -76,20 +76,16 @@ func (f *Faults) Live(now time.Time) []Fault {
 	return out
 }
 
-func (f *Faults) Clear(bank string, now time.Time) int {
+func (f *Faults) Clear(now time.Time) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cleared := 0
-	keep := []*Fault{}
 	for _, x := range f.list {
-		switch {
-		case bank != "" && x.Bank != bank:
-			keep = append(keep, x)
-		case x.Live(now):
+		if x.Live(now) {
 			cleared++
 		}
 	}
-	f.list = keep
+	f.list = nil
 	return cleared
 }
 

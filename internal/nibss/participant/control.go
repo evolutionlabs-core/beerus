@@ -27,14 +27,14 @@ type step struct {
 }
 
 type state struct {
-	ParticipantID      string     `json:"participant_id"`
-	Kind               string     `json:"kind"`
-	Phase              string     `json:"phase"`
-	Generation         int64      `json:"generation"`
-	ObservedGeneration int64      `json:"observed_generation"`
-	Steps              []step     `json:"steps"`
-	Problems           []string   `json:"problems"`
-	PostedSessions     *int       `json:"posted_sessions,omitempty"`
+	ParticipantID      string        `json:"participant_id"`
+	Kind               string        `json:"kind"`
+	Phase              string        `json:"phase"`
+	Generation         int64         `json:"generation"`
+	ObservedGeneration int64         `json:"observed_generation"`
+	Steps              []step        `json:"steps"`
+	Problems           []string      `json:"problems"`
+	PostedSessions     *int          `json:"posted_sessions,omitempty"`
 	NextCutoffAt       *time.Time    `json:"next_cutoff_at,omitempty"`
 	Delayed            []delayedBank `json:"delayed,omitempty"`
 }
@@ -152,15 +152,11 @@ func (p *Participant) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Participant) settlementState(ctx context.Context, sched nibss.Schedule, now time.Time) ([]string, int, []delayedBank, error) {
-	held, delayed, err := p.holds(ctx, now)
+	holds, delayed, err := p.heldUntil(ctx, now)
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	codes := make([]string, 0, len(held))
-	for code := range held {
-		codes = append(codes, code)
-	}
-	problems, err := p.store.SettlementProblems(ctx, sched, now, codes)
+	problems, err := p.store.SettlementProblems(ctx, sched, now, holds)
 	if err != nil {
 		return nil, 0, nil, err
 	}

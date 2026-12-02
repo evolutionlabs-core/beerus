@@ -132,25 +132,30 @@ func settleWithHold(t *testing.T, s *Store) {
 	sched := Schedule{Per: 4}
 	pay(t, s, "h1", "999001", "999002", 500000, SessionOK, 0)
 	pay(t, s, "h2", "999001", "999003", 700000, SessionOK, time.Hour)
-	ids := func(x Settlement) []string {
+	holds := map[string]time.Time{"999002": time.Date(2026, 11, 4, 13, 0, 0, 0, clock.Lagos)}
+	at := func(h, m int) time.Time { return time.Date(2026, 11, 4, h, m, 0, 0, clock.Lagos) }
+	batches := func(now time.Time) []string {
+		t.Helper()
+		got, err := s.Settle(ctx, sched, now, false, holds)
+		must(t, err)
 		out := []string{}
-		for _, y := range x.Sessions {
-			out = append(out, y.ID)
+		for _, x := range got {
+			ids := []string{}
+			for _, y := range x.Sessions {
+				ids = append(ids, y.ID)
+			}
+			out = append(out, x.Key+" "+strings.Join(ids, ","))
 		}
 		return out
 	}
-	held, err := s.Settle(ctx, sched, t0.Add(3*time.Hour), false, map[string]bool{"999002": true})
-	must(t, err)
-	if len(held) != 1 || held[0].Key != "2026-11-04T12:00" || !reflect.DeepEqual(ids(held[0]), []string{"h2"}) {
-		t.Fatalf("while bank 999002 is held: %+v", held)
+	if got := batches(at(12, 5)); !reflect.DeepEqual(got, []string{"2026-11-04T12:00 h2"}) {
+		t.Fatalf("while bank 999002 is held: %v", got)
 	}
-	must(t, s.MarkPosted(ctx, held[0].Key, t0))
-	if late, err := s.Settle(ctx, sched, t0.Add(3*time.Hour), false, nil); err != nil || len(late) != 0 {
-		t.Fatalf("a held session joined a posted cutoff: %+v %v", late, err)
+	if got := batches(at(13, 5)); !reflect.DeepEqual(got, []string{"2026-11-04T12:00 h2"}) {
+		t.Fatalf("after the hold, before the next cutoff: %v", got)
 	}
-	next, err := s.Settle(ctx, sched, t0.Add(9*time.Hour), false, nil)
-	must(t, err)
-	if len(next) != 1 || next[0].Key != "2026-11-04T18:00" || !reflect.DeepEqual(ids(next[0]), []string{"h1"}) {
-		t.Fatalf("after the hold: %+v", next)
+	must(t, s.MarkPosted(ctx, "2026-11-04T12:00", at(13, 6)))
+	if got := batches(at(18, 5)); !reflect.DeepEqual(got, []string{"2026-11-04T18:00 h1"}) {
+		t.Fatalf("at the first cutoff after the hold: %v", got)
 	}
 }

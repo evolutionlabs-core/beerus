@@ -20,7 +20,7 @@ func (s *Store) UnsettledWith(ctx context.Context, code string) (int, error) {
 	return n, nil
 }
 
-func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time.Time, held []string) ([]string, error) {
+func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time.Time, holds map[string]time.Time) ([]string, error) {
 	out := []string{}
 	rows, err := s.pool.Query(ctx, `SELECT session_key, cutoff_at FROM settlement_sessions WHERE posted_at IS NULL AND cutoff_at < $1 ORDER BY cutoff_at, session_key`, now.Add(-postGrace))
 	if err != nil {
@@ -42,17 +42,19 @@ func (s *Store) SettlementProblems(ctx context.Context, sched Schedule, now time
 	if now.Sub(cutoff) <= postGrace {
 		return out, nil
 	}
-	last, err := s.lastPostedCutoff(ctx)
+	last, err := s.lastCutoff(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if held == nil {
-		held = []string{}
+	list, err := s.Unsettled(ctx, cutoff)
+	if err != nil {
+		return nil, err
 	}
-	var n int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM nip_sessions WHERE status = '00' AND settlement_session = '' AND resolved_at <= $1 AND resolved_at > $2
-		AND NOT (from_code = ANY($3) OR to_code = ANY($3))`, cutoff, last, held).Scan(&n); err != nil {
-		return nil, fmt.Errorf("count unsettled transfers: %w", err)
+	n := 0
+	for _, x := range list {
+		if !heldAt(holds, x, now) && !dueCutoff(sched, x, last, holds).After(cutoff) {
+			n++
+		}
 	}
 	switch {
 	case n == 1:

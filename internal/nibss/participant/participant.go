@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/evolutionlabs-core/beerus/internal/clock"
@@ -43,7 +44,9 @@ type Participant struct {
 	cbn   *cbnCaller
 
 	settles chan settleRequest
-	faults  control.Faults
+
+	holdMu sync.Mutex
+	holds  map[string]control.Fault
 }
 
 func New(ctx context.Context, dir string, o Options) (*Participant, error) {

@@ -58,7 +58,7 @@ func TestFaultLiveUntilItsEndTime(t *testing.T) {
 		t.Error("a live fault at the end")
 	}
 	faults.Prune(start.Add(time.Hour))
-	if got := faults.Clear("", start); got != 0 {
+	if got := faults.Clear(start); got != 0 {
 		t.Errorf("cleared %d faults after pruning the ended one", got)
 	}
 }

@@ -47,7 +47,7 @@ func (a *App) AddFault(ctx context.Context, req control.FaultRequest) (control.F
 }
 
 func (a *App) holdSettlement(ctx context.Context, b config.Bank, req control.FaultRequest) (control.Fault, error) {
-	if phase := a.bankPhase(b.ID); phase == PhaseClosing || phase == PhaseClosed {
+	if phase := a.bankPhase(b.ID); phase == PhaseClosing || phase == PhaseClosed || phase == PhaseTerminating {
 		return control.Fault{}, control.Invalid("%s is %s, so its settlement can't be held", b.Name, phase)
 	}
 	var f control.Fault

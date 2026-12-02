@@ -37,7 +37,7 @@ func (s *Store) KeepSchedule(ctx context.Context, sessions int) error {
 	return nil
 }
 
-func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc bool, held map[string]bool) ([]Settlement, error) {
+func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc bool, holds map[string]time.Time) ([]Settlement, error) {
 	todo, err := s.Unposted(ctx)
 	if err != nil {
 		return nil, err
@@ -50,22 +50,18 @@ func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc
 	if err != nil {
 		return nil, err
 	}
-	last, err := s.lastPostedCutoff(ctx)
+	last, err := s.lastCutoff(ctx)
 	if err != nil {
 		return nil, err
 	}
 	groups := map[time.Time][]Session{}
 	for _, x := range list {
-		if held[x.FromCode] || held[x.ToCode] {
+		if heldAt(holds, x, now) {
 			continue
 		}
 		c := upTo
 		if !adhoc {
-			after := x.ResolvedAt.Add(-time.Nanosecond)
-			if last.After(after) {
-				after = last
-			}
-			if c = sched.Next(after); c.After(upTo) {
+			if c = dueCutoff(sched, x, last, holds); c.After(upTo) {
 				continue
 			}
 		}
@@ -88,9 +84,23 @@ func (s *Store) Settle(ctx context.Context, sched Schedule, now time.Time, adhoc
 	return todo, nil
 }
 
-func (s *Store) lastPostedCutoff(ctx context.Context) (time.Time, error) {
+func heldAt(holds map[string]time.Time, x Session, now time.Time) bool {
+	return holds[x.FromCode].After(now) || holds[x.ToCode].After(now)
+}
+
+func dueCutoff(sched Schedule, x Session, last time.Time, holds map[string]time.Time) time.Time {
+	after := x.ResolvedAt.Add(-time.Nanosecond)
+	for _, t := range []time.Time{last, holds[x.FromCode], holds[x.ToCode]} {
+		if t.After(after) {
+			after = t
+		}
+	}
+	return sched.Next(after)
+}
+
+func (s *Store) lastCutoff(ctx context.Context) (time.Time, error) {
 	var last *time.Time
-	if err := s.pool.QueryRow(ctx, `SELECT max(cutoff_at) FROM settlement_sessions WHERE posted_at IS NOT NULL`).Scan(&last); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT max(cutoff_at) FROM settlement_sessions`).Scan(&last); err != nil {
 		return time.Time{}, fmt.Errorf("read the last settlement cutoff: %w", err)
 	}
 	if last == nil {
