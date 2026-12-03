@@ -123,7 +123,7 @@ beerus business remove BUSINESS_ID --bank bank-a
 curl -H "Authorization: Bearer BUSINESS_KEY" http://bank-a.localhost:PORT/business/v1/business
 ```
 
-The key is shown once. A pool account has no daily limit. Remove works only when the pool account is empty.
+The key is shown once. A pool account has no daily limit. Remove works only when the pool account is empty and every virtual account is closed. Transfers from the same bank to a virtual account aren't supported yet.
 
 The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks are named by their NIP code, and money is in kobo.
 
@@ -136,6 +136,10 @@ The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks ar
 | `POST /business/v1/transfers/quote` | Fee, stamp duty and total for `{"bank_code","account_number","amount_minor"}` |
 | `POST /business/v1/transfers` | Send from the pool. Needs an `Idempotency-Key` of 1 to 64 letters, digits, `-` or `_`, which is also the transfer's reference |
 | `GET /business/v1/transfers/REFERENCE` | The transfer's status: success, pending or failed. Success and failed carry the NIP response code |
+| `POST /business/v1/virtual-accounts` | An account number for one of your customers, for `{"customer_ref","name"}`. Money sent to it from any bank lands in your pool account. Name enquiry shows `APP_NAME/CUSTOMER_NAME`. The same `customer_ref` returns the same number |
+| `POST /business/v1/virtual-accounts/CUSTOMER_REF/close` | Closes it. Later transfers to it are refused with code `07` |
+
+Virtual accounts take no BVN; real partner banks require one. A closed `customer_ref` can't be given a new number, so use a new `customer_ref`.
 
 ### Cash
 

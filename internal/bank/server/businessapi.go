@@ -61,6 +61,11 @@ var referencePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 const badReference = "An Idempotency-Key of 1 to 64 letters, digits, - or _ is required."
 
+type virtualRequest struct {
+	CustomerRef string `json:"customer_ref"`
+	Name        string `json:"name"`
+}
+
 type businessHandler func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business)
 
 func banksOf(ctx context.Context, dir Host) ([]businessBank, error) {
@@ -192,6 +197,27 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 		default:
 			web.WriteJSON(w, http.StatusOK, st)
 		}
+	}))
+	mux.HandleFunc("POST /business/v1/virtual-accounts", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		var req virtualRequest
+		if err := web.DecodeBody(r, &req); err != nil || !referencePattern.MatchString(req.CustomerRef) {
+			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"customer_ref":"CUSTOMER_REF","name":"CUSTOMER_NAME"}. customer_ref is 1 to 64 letters, digits, - or _.`)
+			return
+		}
+		va, err := bk.Bank.AddVirtualAccount(r.Context(), bz.ID, req.CustomerRef, req.Name, s.Clock.Now())
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		web.WriteJSON(w, http.StatusOK, va)
+	}))
+	mux.HandleFunc("POST /business/v1/virtual-accounts/{customer_ref}/close", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		ref := r.PathValue("customer_ref")
+		if err := bk.Bank.CloseVirtualAccount(r.Context(), bz.ID, ref, s.Clock.Now()); err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		web.WriteJSON(w, http.StatusOK, map[string]string{"customer_ref": ref, "status": bank.VirtualClosed})
 	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
