@@ -3,10 +3,12 @@ package participant
 import (
 	"context"
 	"fmt"
+	"github.com/evolutionlabs-core/beerus/internal/control"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/evolutionlabs-core/beerus/internal/clock"
@@ -42,6 +44,9 @@ type Participant struct {
 	cbn   *cbnCaller
 
 	settles chan settleRequest
+
+	holdMu sync.Mutex
+	holds  map[string]control.Fault
 }
 
 func New(ctx context.Context, dir string, o Options) (*Participant, error) {

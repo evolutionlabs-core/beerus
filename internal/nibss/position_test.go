@@ -19,7 +19,7 @@ func settledBooks(t *testing.T, s *Store) {
 	pay(t, s, "r3", "999001", "999002", 70, SessionOK, 3*time.Hour)
 	pay(t, s, "f1", "999001", "999002", 9, "61", 0)
 	pay(t, s, "r4", "999001", "999002", 11, SessionOK, 11*time.Hour)
-	_, err := s.Settle(t.Context(), Schedule{Per: 4}, t0.Add(11*time.Hour), false)
+	_, err := s.Settle(t.Context(), Schedule{Per: 4}, t0.Add(11*time.Hour), false, nil)
 	must(t, err)
 }
 
@@ -94,7 +94,7 @@ func sumsBeyondSixtyFourBits(t *testing.T, s *Store) {
 	sum("position of the receiver", err, "the open sessions of 999002 add up to more than 64 bits")
 	_, err = s.OpenSessions(ctx, "bank-a")
 	sum("open sessions of the sender", err, "the open sessions of bank-a add up to more than 64 bits")
-	_, err = s.Settle(ctx, Schedule{Per: 4}, t0.Add(11*time.Hour), false)
+	_, err = s.Settle(ctx, Schedule{Per: 4}, t0.Add(11*time.Hour), false, nil)
 	must(t, err)
 	must(t, s.MarkPosted(ctx, noon, lagos(12)))
 	_, _, err = s.SettlementReports(ctx, "bank-a", "", 10, "")
@@ -109,7 +109,7 @@ func settlementReports(t *testing.T, s *Store) {
 	pay(t, s, "r2", "999002", "999001", 200, SessionOK, 0)
 	pay(t, s, "r3", "999001", "999002", 70, SessionOK, 3*time.Hour)
 	pay(t, s, "r4", "999002", "999003", 30, SessionOK, 8*time.Hour)
-	_, err := s.Settle(ctx, Schedule{Per: 4}, t0.Add(11*time.Hour), false)
+	_, err := s.Settle(ctx, Schedule{Per: 4}, t0.Add(11*time.Hour), false, nil)
 	must(t, err)
 	report := func(key string, h int, outward, inward, net int64, transfers int) Report {
 		return Report{SessionID: key, CutoffAt: lagos(h), PostedAt: lagos(h), Outward: outward, Inward: inward, Net: net, Transfers: transfers}

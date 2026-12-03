@@ -185,10 +185,13 @@ beerus nip settlement
 
 Make a bank go down, time out or drop the answer to a transfer, to test how your app handles it.
 
+`settlement-delay` holds a bank's CBN settlement: its customers are still credited, but every transfer to or from it stays out of settlement until the hold ends, then settles at the next cutoff. `beerus nip settlement` lists held banks under `delayed`. `nip settle-now` skips them too. The hold lives in NIBSS's memory, so restarting NIBSS ends it, and a bank that is closing can't be held.
+
 ```bash
 beerus fault down --bank bank-b --for 10m
 beerus fault timeout --bank bank-b --outcome credited
 beerus fault drop-response --bank bank-a
+beerus fault settlement-delay --bank bank-b --for 2h
 beerus fault list
 beerus fault clear --bank bank-b
 ```

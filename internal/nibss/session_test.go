@@ -66,7 +66,7 @@ func TestSessions(t *testing.T) {
 		run  func(*testing.T, *Store)
 	}{
 		{"lifecycle", sessionLifecycle}, {"bad input", sessionBadInput}, {"settlement marks", sessionSettlement},
-		{"settle by cutoff", settleByCutoff}, {"settle on the calendar", settleOnTheCalendar}, {"problems", settlementProblems},
+		{"settle by cutoff", settleByCutoff}, {"settle with a hold", settleWithHold}, {"settle on the calendar", settleOnTheCalendar}, {"problems", settlementProblems},
 		{"position", settlementPosition}, {"open sessions", openSessions}, {"sums beyond 64 bits", sumsBeyondSixtyFourBits}, {"reports", settlementReports},
 	} {
 		resetSessions(t, s)

@@ -102,10 +102,11 @@ func commands() []command {
 		{"webhooks list", "", "List recent webhook deliveries", "webhooks list [options]", nil},
 		{"webhooks replay", "", "Send a webhook delivery again", "webhooks replay <delivery-id>", nil},
 
-		{"fault", groupFaults, "Make a bank go down, time out or drop an answer", "", cmdFault},
+		{"fault", groupFaults, "Make a bank go down, time out, drop an answer or wait to settle", "", cmdFault},
 		{"fault down", "", "Take a bank down", "fault down [options]", nil},
 		{"fault timeout", "", "Make transfers time out", "fault timeout --outcome credited|failed|unknown [options]", nil},
 		{"fault drop-response", "", "Let the next transfer go through but drop its answer", "fault drop-response [options]", nil},
+		{"fault settlement-delay", "", "Hold a bank's settlement for a while", "fault settlement-delay --for DURATION [options]", nil},
 		{"fault list", "", "List active faults", "fault list [options]", nil},
 		{"fault clear", "", "Clear active faults", "fault clear [options]", nil},
 

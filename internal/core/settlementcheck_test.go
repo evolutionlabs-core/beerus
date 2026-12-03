@@ -44,12 +44,15 @@ func TestNIBSSStatusNeedsTheCountOfPostedSessions(t *testing.T) {
 	}{
 		{"counted with a problem", `{"posted_sessions":3,"problems":["not posted to the CBN yet"]}`, 3, []string{"not posted to the CBN yet"}, ""},
 		{"counted and clean", `{"posted_sessions":0,"problems":[]}`, 0, nil, ""},
+		{"counted with a held bank", `{"posted_sessions":1,"problems":[],"delayed":[{"bank_id":"bank-b","until_at":"2026-11-04T12:00:00+01:00","transfers":2}]}`, 1, nil, ""},
 		{"not counted", `{"problems":["NIBSS could not check its settlements: read settlement reports"]}`, 0, nil, "NIBSS could not count its settlement sessions: NIBSS could not check its settlements: read settlement reports"},
 	} {
-		posted, problems, err := controlAt(map[string]string{nibssStatusPath: r.body}).status(t.Context())
-		msg := ""
+		st, err := controlAt(map[string]string{nibssStatusPath: r.body}).status(t.Context())
+		posted, problems, msg := 0, []string(nil), ""
 		if err != nil {
 			msg = err.Error()
+		} else {
+			posted, problems = *st.Posted, st.Problems
 		}
 		if posted != r.posted || !slices.Equal(problems, r.problems) || msg != r.err {
 			t.Errorf("%s: %d %q %q, want %d %q %q", r.name, posted, problems, msg, r.posted, r.problems, r.err)
