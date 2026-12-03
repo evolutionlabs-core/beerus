@@ -49,19 +49,37 @@ func (s *Sender) enquire(ctx context.Context, rt Route, nuban, tail string) (str
 	if err != nil {
 		return "", err
 	}
-	return enquiryResult(rt.ToName, out)
+	return enquiryResult(rt.ToName, out, tail)
 }
 
-func enquiryResult(name string, out nip.NameEnquiry) (string, error) {
+func enquiryResult(name string, out nip.NameEnquiry, tail string) (string, error) {
 	switch out.Code {
 	case nip.OK:
 		return out.AccountName, nil
 	case nip.Unavailable:
-		return "", control.Refused(http.StatusServiceUnavailable, nip.Unavailable, "bank_unavailable", fmt.Errorf("%s is not available right now, so nothing was debited", name))
+		return "", control.Refused(http.StatusServiceUnavailable, nip.Unavailable, "bank_unavailable", fmt.Errorf("%s is not available right now%s", name, tail))
 	case nip.InvalidAccount:
-		return "", control.Refused(http.StatusUnprocessableEntity, nip.InvalidAccount, "invalid_account", fmt.Errorf("that is not a valid account at %s, so nothing was debited", name))
+		return "", control.Refused(http.StatusUnprocessableEntity, nip.InvalidAccount, "invalid_account", fmt.Errorf("that is not a valid account at %s%s", name, tail))
 	case nip.NoRecord:
-		return "", control.Refused(http.StatusUnprocessableEntity, nip.NoRecord, "no_record", fmt.Errorf("%s has no such account, so nothing was debited", name))
+		return "", control.Refused(http.StatusUnprocessableEntity, nip.NoRecord, "no_record", fmt.Errorf("%s has no such account%s", name, tail))
 	}
 	return "", control.Refused(http.StatusUnprocessableEntity, nip.SystemError, "unknown_bank", errors.New(out.Message))
+}
+
+func (s *Sender) NameEnquiry(ctx context.Context, toBank, nuban string) (string, error) {
+	rt, err := s.route(ctx, control.TransferRequest{FromBank: s.Own().ID, ToBank: toBank, To: nuban})
+	if err != nil {
+		return "", err
+	}
+	if rt.FromBank != rt.ToBank {
+		return s.enquire(ctx, rt, nuban, "")
+	}
+	name, err := s.Books().NameEnquiry(ctx, nuban)
+	switch {
+	case errors.Is(err, nip.ErrNoRecord):
+		return enquiryResult(rt.ToName, nip.NameEnquiry{Code: nip.NoRecord}, "")
+	case errors.Is(err, nip.ErrInvalidAccount):
+		return enquiryResult(rt.ToName, nip.NameEnquiry{Code: nip.InvalidAccount}, "")
+	}
+	return name, err
 }

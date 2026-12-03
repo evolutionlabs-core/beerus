@@ -125,6 +125,16 @@ curl -H "Authorization: Bearer BUSINESS_KEY" http://bank-a.localhost:PORT/busine
 
 The key is shown once. A pool account has no daily limit. Remove works only when the pool account is empty.
 
+The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks are named by their NIP code, and money is in kobo.
+
+| Call | What it does |
+|---|---|
+| `GET /business/v1/business` | The business and its pool account |
+| `GET /business/v1/accounts` | The pool account and its balance |
+| `GET /business/v1/banks` | Every bank's code and name |
+| `GET /business/v1/name-enquiry?bank_code=BANK_CODE&account_number=ACCOUNT_NUMBER` | The name on an account at any bank |
+| `POST /business/v1/transfers/quote` | Fee, stamp duty and total for `{"bank_code","account_number","amount_minor"}` |
+
 ### Cash
 
 Deposit and withdraw cash, and see an account's statement.

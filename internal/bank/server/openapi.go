@@ -46,7 +46,7 @@ func OpenAPI(h Host, ob *openbanking.Server, log *slog.Logger) http.Handler {
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/v1/nip/", h.Banking().NIP(id))
-	mux.Handle("/business/v1/", h.Banking().BusinessAPI(id))
+	mux.Handle("/business/v1/", h.Banking().BusinessAPI(h))
 	mux.Handle("/", guarded)
 	return mux
 }
