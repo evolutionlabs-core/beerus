@@ -349,8 +349,15 @@ func (k SigningKey) SecretWH() string {
 }
 
 func WebhookKey(c *Config) (SigningKey, error) {
-	path := c.Path("webhook", "signing.key")
+	return SigningKeyAt(c.Path("webhook"))
+}
+
+func SigningKeyAt(dir string) (SigningKey, error) {
+	path := filepath.Join(dir, "signing.key")
 	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return SigningKey{}, fmt.Errorf("read webhook signing key: %w", err)
+	}
 	if err == nil {
 		s := strings.TrimSpace(string(b))
 		id, secret, ok := strings.Cut(s, " ")
@@ -372,10 +379,13 @@ func WebhookKey(c *Config) (SigningKey, error) {
 		return SigningKey{}, fmt.Errorf("generate webhook key id: %w", err)
 	}
 	k := SigningKey{ID: id, Private: priv}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return SigningKey{}, fmt.Errorf("create %s: %w", dir, err)
+	}
 	if err := disk.Write(path, []byte(id+" "+k.SecretWH()+"\n"), 0o600); err != nil {
 		return SigningKey{}, fmt.Errorf("save webhook signing key: %w", err)
 	}
-	if err := disk.Write(c.Path("webhook", "public.key"), []byte(k.PublicWH()+"\n"), 0o644); err != nil {
+	if err := disk.Write(filepath.Join(dir, "public.key"), []byte(k.PublicWH()+"\n"), 0o644); err != nil {
 		return SigningKey{}, fmt.Errorf("save webhook public key: %w", err)
 	}
 	return k, nil

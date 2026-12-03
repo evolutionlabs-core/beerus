@@ -151,18 +151,29 @@ func (b *Bank) virtualName(ctx context.Context, nuban string) (string, error) {
 	return name, nil
 }
 
-func (b *Bank) creditTarget(ctx context.Context, tx pgx.Tx, nuban string) (string, error) {
-	var pool, status string
-	err := tx.QueryRow(ctx, `SELECT a.nuban, v.status FROM virtual_accounts v JOIN businesses b ON b.id = v.business_id JOIN gl_accounts a ON a.id = b.pool_account_id
-		WHERE v.nuban = $1 AND NOT EXISTS (SELECT 1 FROM gl_accounts g WHERE g.nuban = $1) FOR SHARE OF v`, nuban).Scan(&pool, &status)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nuban, nil
+type creditDest struct {
+	nuban       string
+	business    string
+	customerRef string
+}
+
+func (b *Bank) creditTarget(ctx context.Context, tx pgx.Tx, nuban string) (creditDest, error) {
+	d := creditDest{nuban: nuban}
+	var status string
+	err := tx.QueryRow(ctx, `SELECT a.nuban, v.status, v.business_id, v.customer_ref FROM virtual_accounts v JOIN businesses b ON b.id = v.business_id JOIN gl_accounts a ON a.id = b.pool_account_id
+		WHERE v.nuban = $1 AND NOT EXISTS (SELECT 1 FROM gl_accounts g WHERE g.nuban = $1) FOR SHARE OF v`, nuban).Scan(&d.nuban, &status, &d.business, &d.customerRef)
+	if err == nil && status == VirtualClosed {
+		return creditDest{}, fmt.Errorf("virtual account %s: %w", nuban, ledger.ErrAccountClosed)
 	}
-	if err != nil {
-		return "", fmt.Errorf("find virtual account %s: %w", nuban, err)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
+			return creditDest{}, fmt.Errorf("find virtual account %s: %w", nuban, err)
+		}
+		return d, nil
 	}
-	if status == VirtualClosed {
-		return "", fmt.Errorf("virtual account %s: %w", nuban, ledger.ErrAccountClosed)
+	err = tx.QueryRow(ctx, `SELECT b.id FROM businesses b JOIN gl_accounts a ON a.id = b.pool_account_id WHERE a.nuban = $1`, nuban).Scan(&d.business)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return creditDest{}, fmt.Errorf("find pool account %s: %w", nuban, err)
 	}
-	return pool, nil
+	return d, nil
 }

@@ -116,10 +116,12 @@ beerus accounts --bank bank-a
 Add a fintech that banks through a sponsor bank. It gets a pool account at the bank and a key for the business API. A bank with active businesses can't be closed.
 
 ```bash
-beerus business add --bank bank-a --name APP_NAME
+beerus business add --bank bank-a --name APP_NAME --webhook-url WEBHOOK_URL
 beerus business list --bank bank-a
 beerus business rekey BUSINESS_ID --bank bank-a
 beerus business remove BUSINESS_ID --bank bank-a
+beerus business webhooks --bank bank-a
+beerus business webhooks replay WEBHOOK_ID --bank bank-a
 curl -H "Authorization: Bearer BUSINESS_KEY" http://bank-a.localhost:PORT/business/v1/business
 ```
 
@@ -140,6 +142,8 @@ The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks ar
 | `POST /business/v1/virtual-accounts/CUSTOMER_REF/close` | Closes it. Later transfers to it are refused with code `07` |
 
 Virtual accounts take no BVN; real partner banks require one. A closed `customer_ref` can't be given a new number, so use a new `customer_ref`.
+
+With a webhook URL, the bank sends `transfer.credited` when money arrives in the pool or a virtual account, and `transfer.succeeded` or `transfer.failed` when a NIP send from the pool finishes. Each one is signed with the bank's key using the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. `beerus business webhooks` prints the public key to check them with. A webhook is retried with backoff for about 3 days, then marked failed; `replay` sends it again. Delivered webhooks are kept 7 days and failed ones 30 days. A removed business gets no more webhooks. Same-bank sends and sends refused before any debit get their answer at once and send no webhook.
 
 ### Cash
 

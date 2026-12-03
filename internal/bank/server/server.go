@@ -22,6 +22,8 @@ const sweepEvery = time.Minute
 type Server struct {
 	id        string
 	dir       string
+	signing   config.SigningKey
+	hooks     *Webhooks
 	coreURL   string
 	nibssPort int
 	cbnPort   int
@@ -76,6 +78,7 @@ type Config struct {
 	SetupKey  uint64
 	Phase     string
 	Steps     []control.Step
+	Signing   config.SigningKey
 }
 
 func New(c Config) *Server {
@@ -116,7 +119,13 @@ func New(c Config) *Server {
 		Refresh:  s.RefreshBanks,
 		NIBSS:    s.NIBSS,
 	})
+	s.signing = c.Signing
+	s.hooks = &Webhooks{books: s.books.Load, key: c.Signing, client: webhookHTTP(), clock: c.Clock, log: c.Log}
 	return s
+}
+
+func (s *Server) Webhooks() *Webhooks {
+	return s.hooks
 }
 
 func (s *Server) ID() string {

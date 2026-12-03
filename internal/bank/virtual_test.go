@@ -12,7 +12,7 @@ import (
 
 func TestVirtualAccounts(t *testing.T) {
 	b := newBank(t, "bank-a", "999001", "901", 0)
-	bz, err := b.AddBusiness(ctx, "biz", "APP NAME", config.HashKey("key"), t0)
+	bz, err := b.AddBusiness(ctx, "biz", "APP NAME", "", config.HashKey("key"), t0)
 	chk(t, err)
 	va, err := b.AddVirtualAccount(ctx, bz.ID, "ada-1", "ADA OBI", t0)
 	chk(t, err)

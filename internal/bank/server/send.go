@@ -29,7 +29,6 @@ const (
 	sendGrace     = 15 * time.Second
 	sessionOK     = "00"
 	sessionOpen   = "pending"
-	sendKeyPrefix = "k:"
 	transfersPath = "/v1/transfers"
 )
 
@@ -148,7 +147,7 @@ func (s *Sender) external(ctx context.Context, rt Route, req control.TransferReq
 	var prior bank.PriorSend
 	found := false
 	if req.Key != "" {
-		sendKey = sendKeyPrefix + req.Key
+		sendKey = bank.SendKey(req.Key)
 		if prior, found, err = b.PriorNIPSend(ctx, sendKey); err != nil {
 			return res, err
 		}
@@ -230,7 +229,7 @@ func (s *Sender) submit(ctx context.Context, rt Route, sid string, body nibssTra
 	var refused *control.PeerError
 	switch {
 	case errors.As(err, &refused) && refused.Status < http.StatusInternalServerError:
-		if rerr := s.undo(ctx, b, sid); rerr != nil {
+		if rerr := s.undo(ctx, b, sid, nip.SystemError); rerr != nil {
 			return errors.Join(err, rerr)
 		}
 		return control.Refused(refused.Status, nip.SystemError, refused.Code, fmt.Errorf("%s. Nothing was debited", strings.TrimSuffix(refused.Message, ".")))
@@ -254,7 +253,7 @@ func (s *Sender) conclude(ctx context.Context, b *bank.Bank, sid string, sess co
 	switch sess.Status {
 	case sessionOK:
 		res.Status, res.ResponseCode = nip.Success, nip.OK
-		return b.FinishSend(ctx, sid)
+		return b.FinishSend(ctx, sid, nip.OK, s.Clock.Now())
 	case sessionOpen:
 		next := s.Clock.Real().Add(clock.Backoff(attempts + 1))
 		if sess.NextTSQAt != nil && sess.NextTSQAt.After(next) {
@@ -262,14 +261,14 @@ func (s *Sender) conclude(ctx context.Context, b *bank.Bank, sid string, sess co
 		}
 		return s.later(ctx, b, sid, next, res)
 	}
-	if err := s.undo(ctx, b, sid); err != nil {
+	if err := s.undo(ctx, b, sid, sess.Status); err != nil {
 		return err
 	}
 	res.Status, res.ResponseCode = nip.Reversed, sess.Status
 	return nil
 }
 
-func (s *Sender) undo(ctx context.Context, b *bank.Bank, sid string) error {
+func (s *Sender) undo(ctx context.Context, b *bank.Bank, sid, code string) error {
 	entry, err := b.SentNIP(ctx, sid)
 	if err != nil {
 		return err
@@ -277,5 +276,5 @@ func (s *Sender) undo(ctx context.Context, b *bank.Bank, sid string) error {
 	if _, err := b.ReverseNIP(ctx, entry, sid, s.Clock.Now()); err != nil && !errors.Is(err, ledger.ErrAlreadyReversed) {
 		return err
 	}
-	return b.FinishSend(ctx, sid)
+	return b.FinishSend(ctx, sid, code, s.Clock.Now())
 }

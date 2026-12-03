@@ -56,6 +56,8 @@ func (a *App) ControlHandler() http.Handler {
 	mux.HandleFunc("POST /banks/{id}/businesses", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/businesses/{business_id}/rekey", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/businesses/{business_id}/remove", a.atBank)
+	mux.HandleFunc("GET /banks/{id}/webhooks", a.atBank)
+	mux.HandleFunc("POST /banks/{id}/webhooks/{webhook_id}/replay", a.atBank)
 	mux.HandleFunc("GET /banks/{id}/accounts", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/accounts", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/accounts/{nuban}/close", a.atBank)

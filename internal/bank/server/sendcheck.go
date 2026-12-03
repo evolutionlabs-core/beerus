@@ -12,6 +12,7 @@ import (
 
 	"github.com/evolutionlabs-core/beerus/internal/bank"
 	"github.com/evolutionlabs-core/beerus/internal/clock"
+	"github.com/evolutionlabs-core/beerus/internal/nip"
 )
 
 func (s *Sender) Run(ctx context.Context) {
@@ -54,7 +55,7 @@ func (s *Sender) Tick(ctx context.Context) error {
 func (s *Sender) check(ctx context.Context, b *bank.Bank, row bank.Send) (control.NIPSession, error) {
 	sess, err := s.ask(ctx, row.SessionID, row.Request)
 	if errors.Is(err, ErrSendRefused) {
-		if rerr := s.undo(ctx, b, row.SessionID); rerr != nil {
+		if rerr := s.undo(ctx, b, row.SessionID, nip.SystemError); rerr != nil {
 			return control.NIPSession{}, fmt.Errorf("reverse refused send %s: %w", row.SessionID, rerr)
 		}
 		return control.NIPSession{}, fmt.Errorf("reverse session %s: %w", row.SessionID, err)

@@ -17,7 +17,7 @@ func TestBusinessAPI(t *testing.T) {
 	t.Parallel()
 	a := newAdminBank(t)
 	ctx := context.Background()
-	bz, err := a.books.AddBusiness(ctx, "biz", "APP NAME", config.HashKey("good-key"), adminNow)
+	bz, err := a.books.AddBusiness(ctx, "biz", "APP NAME", "", config.HashKey("good-key"), adminNow)
 	chk(t, err)
 	_, err = a.books.CashDeposit(ctx, "fund-pool", bz.PoolNUBAN, 1_000_000, adminNow)
 	chk(t, err)

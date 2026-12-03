@@ -75,9 +75,20 @@ func (b *Bank) RescheduleSend(ctx context.Context, sessionID string, next time.T
 	return nil
 }
 
-func (b *Bank) FinishSend(ctx context.Context, sessionID string) error {
-	if _, err := b.L.Pool().Exec(ctx, `DELETE FROM nip_sends WHERE session_id = $1`, sessionID); err != nil {
+func (b *Bank) FinishSend(ctx context.Context, sessionID, code string, at time.Time) error {
+	tx, err := b.L.Pool().Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin finish send %s: %w", sessionID, err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM nip_sends WHERE session_id = $1`, sessionID); err != nil {
 		return fmt.Errorf("finish send %s: %w", sessionID, err)
+	}
+	if err := enqueueSendResult(ctx, tx, sessionID, code, at); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit finish send %s: %w", sessionID, err)
 	}
 	return nil
 }
