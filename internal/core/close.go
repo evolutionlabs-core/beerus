@@ -254,7 +254,11 @@ type CloseResult struct {
 }
 
 func (a *App) CloseBank(ctx context.Context, id string, req CloseRequest) (setup.Resource, error) {
-	if books := a.booksOf(id); books != nil {
+	books := a.booksOf(id)
+	if b := findBank(a.bankList(), id); books == nil && b != nil && a.bankPhase(id) != PhaseClosed && !a.bankRetired(id) {
+		return setup.Resource{}, &bankNotReadyError{Name: b.Name}
+	}
+	if books != nil {
 		n, err := books.activeBusinesses(ctx)
 		if err != nil {
 			return setup.Resource{}, err
