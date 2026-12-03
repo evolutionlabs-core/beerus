@@ -31,6 +31,11 @@ const (
 )
 
 const (
+	CustomerKYCTier = 3
+	PoolKYCTier     = 0
+)
+
+const (
 	MaxPage        = control.MaxPage
 	BVNLength      = 11
 	MaxNUBANSerial = 999999999
@@ -282,31 +287,9 @@ func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, a
 	if status == CustomerClosed {
 		return ledger.Account{}, fmt.Errorf("%w: %s", ErrCustomerClosed, customer)
 	}
-	var id int64
-	var nuban string
-	for {
-		var serial int64
-		err := tx.QueryRow(ctx, `SELECT nextval('nuban_serial')`).Scan(&serial)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "2200H" {
-			return ledger.Account{}, fmt.Errorf("%w: all %d serials are used", ErrNUBANsUsed, MaxNUBANSerial)
-		}
-		if err != nil {
-			return ledger.Account{}, fmt.Errorf("next NUBAN serial: %w", err)
-		}
-		nuban = world.NUBAN(b.P.NUBANCode, uint64(serial))
-		err = tx.QueryRow(ctx, `INSERT INTO gl_accounts (code, name, kind, currency, customer, nuban, product, owner)
-			VALUES ($1, $2, 'liability', 'NGN', true, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-			CustomerAccount(nuban), name, nuban, product, customer).Scan(&id)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return ledger.Account{}, fmt.Errorf("insert account: %w", err)
-		}
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO balances (account_id) VALUES ($1)`, id); err != nil {
-		return ledger.Account{}, fmt.Errorf("insert balance: %w", err)
+	id, err := b.insertAccount(ctx, tx, name, product, customer, CustomerKYCTier)
+	if err != nil {
+		return ledger.Account{}, err
 	}
 	ct, err := tx.Exec(ctx, `INSERT INTO account_opens (idempotency_key, account_id, customer_id, product, opened_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (idempotency_key) DO NOTHING`, key, id, customer, product, at)
@@ -331,6 +314,35 @@ func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, a
 		return ledger.Account{}, fmt.Errorf("commit open account: %w", err)
 	}
 	return a, nil
+}
+
+func (b *Bank) insertAccount(ctx context.Context, tx pgx.Tx, name, product, owner string, tier int) (int64, error) {
+	var id int64
+	for {
+		var serial int64
+		err := tx.QueryRow(ctx, `SELECT nextval('nuban_serial')`).Scan(&serial)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "2200H" {
+			return 0, fmt.Errorf("%w: all %d serials are used", ErrNUBANsUsed, MaxNUBANSerial)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("next NUBAN serial: %w", err)
+		}
+		nuban := world.NUBAN(b.P.NUBANCode, uint64(serial))
+		err = tx.QueryRow(ctx, `INSERT INTO gl_accounts (code, name, kind, currency, customer, nuban, product, owner, kyc_tier)
+			VALUES ($1, $2, 'liability', 'NGN', true, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
+			CustomerAccount(nuban), name, nuban, product, owner, tier).Scan(&id)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, fmt.Errorf("insert account: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO balances (account_id) VALUES ($1)`, id); err != nil {
+		return 0, fmt.Errorf("insert balance: %w", err)
+	}
+	return id, nil
 }
 
 func naira(minor int64) string {

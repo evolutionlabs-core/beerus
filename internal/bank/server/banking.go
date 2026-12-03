@@ -299,6 +299,10 @@ func WriteBankingError(w http.ResponseWriter, r *http.Request, log *slog.Logger,
 		web.WriteError(w, r, http.StatusConflict, "bank_not_closing", web.Sentence(err.Error()))
 	case errors.Is(err, bank.ErrUnknownLine):
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such entry.")
+	case errors.Is(err, bank.ErrUnknownBusiness):
+		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such business.")
+	case errors.Is(err, bank.ErrBusinessAdded):
+		web.WriteError(w, r, http.StatusConflict, "business_exists", clean(err))
 	case errors.Is(err, bank.ErrUnknownCustomer):
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such customer.")
 	case errors.Is(err, ledger.ErrUnknownAccount):

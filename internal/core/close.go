@@ -254,6 +254,23 @@ type CloseResult struct {
 }
 
 func (a *App) CloseBank(ctx context.Context, id string, req CloseRequest) (setup.Resource, error) {
+	books := a.booksOf(id)
+	if b := findBank(a.bankList(), id); books == nil && b != nil && a.bankPhase(id) != PhaseClosed && !a.bankRetired(id) {
+		return setup.Resource{}, &bankNotReadyError{Name: b.Name}
+	}
+	if books != nil {
+		n, err := books.activeBusinesses(ctx)
+		if err != nil {
+			return setup.Resource{}, err
+		}
+		if n > 0 {
+			noun := "businesses"
+			if n == 1 {
+				noun = "business"
+			}
+			return setup.Resource{}, control.Invalid("%s has %d %s; remove them with beerus business remove first", id, n, noun)
+		}
+	}
 	err := a.applyEdit(ctx, func(sp *setup.Spec) error {
 		i := slices.IndexFunc(sp.Spec.Banks, func(b setup.Bank) bool { return b.ID == id })
 		if i < 0 {
