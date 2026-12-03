@@ -538,6 +538,8 @@ func describeFault(f control.Fault) string {
 			return fmt.Sprintf("the next transfer times out (outcome %s)", f.Outcome)
 		}
 		return fmt.Sprintf("the next %d transfers time out (outcome %s)", f.Left, f.Outcome)
+	case control.FaultDropResponse:
+		return "the next transfer goes through but its answer is dropped"
 	}
 	return f.Kind
 }
@@ -548,12 +550,13 @@ func cmdFault(args []string) error {
 	}
 	f := newFlags("fault", true)
 	switch args[0] {
-	case "down", "timeout":
+	case "down", "timeout", "drop-response":
 		var dur, outcome string
 		var count int
-		if args[0] == "down" {
+		switch args[0] {
+		case "down":
 			f.fs.StringVar(&dur, "for", "", "`duration` of the fault, such as 1h; the bank stays down until cleared when left out")
-		} else {
+		case "timeout":
 			f.fs.StringVar(&outcome, "outcome", "", "what really happened to a timed-out transfer: credited, failed or unknown")
 			f.fs.IntVar(&count, "count", 0, "`number` of transfers that time out; the next one when left out")
 		}

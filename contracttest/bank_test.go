@@ -223,6 +223,10 @@ func TestBankLifecycle(t *testing.T) {
 			t.Error("suspension not saved")
 		}
 		s.ctl("POST", "/banks/bank-b/resume", nil)
+		waitFor(t, waitLimit, "bank-b to answer after resume", func() bool {
+			_, err := s.ctlTry("GET", "/nip/name-enquiry?bank_code="+s.cfg.Bank("bank-b").NIPCode+"&account_number="+chidi, nil)
+			return err == nil
+		})
 		s.pay("bank-a", tunde, "bank-b", chidi, "1000")
 		s.syncNow()
 		if got := s.status(conn.AccessToken); got != "active" {

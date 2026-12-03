@@ -183,11 +183,12 @@ beerus nip settlement
 
 ### Faults
 
-Make a bank go down or time out, to test how your app handles it.
+Make a bank go down, time out or drop the answer to a transfer, to test how your app handles it.
 
 ```bash
 beerus fault down --bank bank-b --for 10m
 beerus fault timeout --bank bank-b --outcome credited
+beerus fault drop-response --bank bank-a
 beerus fault list
 beerus fault clear --bank bank-b
 ```

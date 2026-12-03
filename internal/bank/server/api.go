@@ -111,7 +111,7 @@ func (s *Server) API() http.Handler {
 	mux.HandleFunc("POST /v1/accounts/{nuban}/close", write(b.HandleCloseAccount))
 	mux.HandleFunc("POST /v1/accounts/{nuban}/freeze", booked(closing(write(b.HandleFreeze))))
 	mux.HandleFunc("GET /v1/accounts/{nuban}/statement", booked(b.HandleStatement))
-	mux.HandleFunc("POST /v1/transfers", write(b.HandleTransfer))
+	mux.HandleFunc("POST /v1/transfers", b.dropping(write(b.HandleTransfer)))
 	mux.HandleFunc("POST /v1/transfers/quote", booked(b.HandleQuote))
 	mux.HandleFunc("GET /v1/nip/sends/open", s.openSends)
 	mux.HandleFunc("POST /v1/nip/sends/{session_id}/status-query", booked(b.HandleStatusQuery))

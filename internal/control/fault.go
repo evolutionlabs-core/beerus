@@ -26,8 +26,9 @@ func FaultID(key string) string {
 }
 
 const (
-	FaultDown    = "down"
-	FaultTimeout = "timeout"
+	FaultDown         = "down"
+	FaultTimeout      = "timeout"
+	FaultDropResponse = "drop-response"
 )
 
 type Fault struct {
@@ -44,7 +45,7 @@ func (f *Fault) Live(now time.Time) bool {
 	switch f.Kind {
 	case FaultDown:
 		return f.Until == nil || now.Before(*f.Until)
-	case FaultTimeout:
+	case FaultTimeout, FaultDropResponse:
 		return f.Left > 0
 	}
 	return false
@@ -93,11 +94,11 @@ func (f *Faults) Down(now time.Time) bool {
 	return slices.ContainsFunc(f.list, func(x *Fault) bool { return x.Kind == FaultDown && x.Live(now) })
 }
 
-func (f *Faults) TakeTimeout() (string, bool) {
+func (f *Faults) Take(kind string) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, x := range f.list {
-		if x.Kind == FaultTimeout && x.Left > 0 {
+		if x.Kind == kind && x.Left > 0 {
 			x.Left--
 			return x.Outcome, true
 		}
@@ -154,8 +155,13 @@ func NewFault(req FaultRequest, now time.Time) (Fault, error) {
 			left = *req.Count
 		}
 		f.Outcome, f.Left = req.Outcome, left
+	case FaultDropResponse:
+		if req.Outcome != "" || req.Count != nil || req.For != "" {
+			return Fault{}, Invalid("a drop-response fault takes only bank")
+		}
+		f.Left = 1
 	default:
-		return Fault{}, Invalid("kind %q must be down or timeout", req.Kind)
+		return Fault{}, Invalid("kind %q must be down, timeout or drop-response", req.Kind)
 	}
 	return f, nil
 }

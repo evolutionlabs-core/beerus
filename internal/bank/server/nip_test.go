@@ -25,7 +25,7 @@ func (f fakeSource) Empty() bool { return false }
 
 func (f fakeSource) Refusing(string) bool { return f.refusing }
 
-func (f fakeSource) TakeTimeout(string) (string, bool) {
+func (f fakeSource) TakeFault(string, string) (string, bool) {
 	if f.taken != nil {
 		*f.taken++
 	}

@@ -179,7 +179,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 		res, err := businessQuote(r.Context(), dir, bk, bz, req)
 		s.transferReply(w, r, res, err)
 	}))
-	mux.HandleFunc("POST /business/v1/transfers", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+	mux.HandleFunc("POST /business/v1/transfers", s.dropping(authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
 		ref := r.Header.Get("Idempotency-Key")
 		if !referencePattern.MatchString(ref) {
 			web.WriteError(w, r, http.StatusBadRequest, "invalid_request", badReference)
@@ -192,7 +192,7 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 		}
 		res, err := businessSend(r.Context(), dir, bk, bz, ref, req, s.Clock.Now())
 		s.transferReply(w, r, res, err)
-	}))
+	})))
 	mux.HandleFunc("GET /business/v1/transfers/{reference}", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
 		st, err := businessTransferStatus(r.Context(), id, bk, bz, r.PathValue("reference"))
 		switch {

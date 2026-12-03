@@ -104,7 +104,7 @@ func (a *App) bankTimeouts(ctx context.Context, b *config.Bank) ([]control.Fault
 			return nil, err
 		}
 		for _, v := range page.Data {
-			if v.Kind == control.FaultTimeout {
+			if v.Kind != control.FaultDown {
 				out = append(out, faultOf(b.ID, v))
 			}
 		}

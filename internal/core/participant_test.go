@@ -153,7 +153,9 @@ func controlContract(t *testing.T, v validator.Validator) {
 		{"first page", "GET /v1/faults?limit=1", "", 200, `"next_cursor":"{first}"`},
 		{"last page", "GET /v1/faults?limit=1&cursor={first}", "", 200, `"kind":"timeout"`},
 		{"unknown cursor", "GET /v1/faults?cursor=flt_nothing", "", 400, "That cursor is not valid. Use the next_cursor value from the last page."},
-		{"clear", "DELETE /v1/faults", "", 200, `{"cleared":2}`},
+		{"drop-response fault", "POST /v1/faults key=flt_three", `{"kind":"drop-response"}`, 201, `"kind":"drop-response","left":1`},
+		{"drop-response with a count", "POST /v1/faults key=flt_four", `{"kind":"drop-response","count":2}`, 422, "a drop-response fault takes only bank"},
+		{"clear", "DELETE /v1/faults", "", 200, `{"cleared":3}`},
 		{"key usable after a clear", "POST /v1/faults key=flt_one", `{"kind":"down","for":"1h"}`, 201, `"kind":"down"`},
 		{"phase suspended", "PUT /v1/phase", `{"phase":"suspended","reason":"Suspended by the operator.","generation":5,"world_id":"wld_1"}`, 200, `"reason":"Suspended by the operator."`},
 	})

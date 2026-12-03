@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -34,7 +35,7 @@ type Source interface {
 	Book(id string) (Book, error)
 	Empty() bool
 	Refusing(id string) bool
-	TakeTimeout(id string) (string, bool)
+	TakeFault(id, kind string) (string, bool)
 }
 
 type Banking struct {
@@ -536,7 +537,7 @@ func (s *Banking) NIP(id string) http.Handler {
 		}
 		h := serve(bk.Bank)
 		if holdsCredit(r) && r.Header.Get(config.CallerHeader) == config.NIBSSID {
-			if outcome, held := s.Src.TakeTimeout(id); held {
+			if outcome, held := s.Src.TakeFault(id, control.FaultTimeout); held {
 				s.hold(w, r, h, outcome)
 				return
 			}
@@ -562,6 +563,65 @@ func (d discard) Write(b []byte) (int, error) {
 }
 
 func (d discard) WriteHeader(int) {}
+
+func (s *Banking) dropping(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rec := &recorder{header: http.Header{}, status: http.StatusOK}
+		next(rec, r)
+		if rec.status < 200 || rec.status > 299 {
+			rec.copyTo(w)
+			return
+		}
+		if _, drop := s.Src.TakeFault(s.bankIDOf(r), control.FaultDropResponse); !drop {
+			rec.copyTo(w)
+			return
+		}
+		timer := time.NewTimer(holdLimit)
+		defer timer.Stop()
+		select {
+		case <-r.Context().Done():
+		case <-timer.C:
+		}
+		hj, ok := w.(http.Hijacker)
+		if !ok {
+			return
+		}
+		conn, _, err := hj.Hijack()
+		if err != nil {
+			s.Log.Warn("dropped answer not cut", "path", r.URL.Path, "err", err)
+			return
+		}
+		if err := conn.Close(); err != nil {
+			s.Log.Warn("dropped answer not cut", "path", r.URL.Path, "err", err)
+		}
+	}
+}
+
+type recorder struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (rec *recorder) Header() http.Header {
+	return rec.header
+}
+
+func (rec *recorder) Write(b []byte) (int, error) {
+	return rec.body.Write(b)
+}
+
+func (rec *recorder) WriteHeader(status int) {
+	rec.status = status
+}
+
+func (rec *recorder) copyTo(w http.ResponseWriter) {
+	for k, v := range rec.header {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(rec.status)
+	_, _ = w.Write(rec.body.Bytes())
+}
 
 func (s *Banking) hold(w http.ResponseWriter, r *http.Request, h http.Handler, outcome string) {
 	if outcome == nip.OutcomeCredited && r.Method == http.MethodPost {

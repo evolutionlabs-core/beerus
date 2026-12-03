@@ -271,7 +271,7 @@ paths:
       operationId: setParticipantFault
       tags: [faults]
       summary: Make the participant fail
-      description: Adds a fault. A `down` fault makes the participant answer NIP calls with `91`, for the time in `for` or until it is cleared. A `timeout` fault makes the participant hold its answer until the caller gives up, for the next `count` credit or credit status calls from NIBSS, and `outcome` says what it did before it went silent. `credited` posts the credit and then says nothing. `failed` and `unknown` credit nothing. Every held call uses up one of the `count`. Timeout faults live in bank memory and are lost when the bank restarts. This is what `beerus fault` does today. The idempotency key is the `Idempotency-Key` header, and a repeat returns the first fault. Beerus has `down` and `timeout`. It has no `slow` fault.
+      description: Adds a fault. A `down` fault makes the participant answer NIP calls with `91`, for the time in `for` or until it is cleared. A `timeout` fault makes the participant hold its answer until the caller gives up, for the next `count` credit or credit status calls from NIBSS, and `outcome` says what it did before it went silent. `credited` posts the credit and then says nothing. `failed` and `unknown` credit nothing. Every held call uses up one of the `count`. Timeout faults live in bank memory and are lost when the bank restarts. This is what `beerus fault` does today. The idempotency key is the `Idempotency-Key` header, and a repeat returns the first fault. A `drop-response` fault lets the participant's next transfer go through, then cuts the caller's connection with no answer, so a retry with the same `Idempotency-Key` gets the first result. Beerus has `down`, `timeout` and `drop-response`. It has no `slow` fault.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1428,8 +1428,8 @@ components:
       properties:
         kind:
           type: string
-          description: '`down` answers NIP calls with `91`. `timeout` does the work and gives no answer.'
-          enum: [down, timeout]
+          description: '`down` answers NIP calls with `91`. `timeout` does the work and gives no answer. `drop-response` lets the next transfer go through and drops its answer.'
+          enum: [down, timeout, drop-response]
         outcome:
           type: string
           description: What a `timeout` fault did before it went silent. It is required for `timeout`, and not allowed for `down`.
@@ -1453,7 +1453,7 @@ components:
         kind:
           type: string
           description: The kind of fault.
-          enum: [down, timeout]
+          enum: [down, timeout, drop-response]
         outcome:
           type: string
           description: What a `timeout` fault did. It is absent for `down`.

@@ -199,11 +199,11 @@ func (s *Server) Refusing(id string) bool {
 	return id == s.id && s.faults.Down(s.clock.Now())
 }
 
-func (s *Server) TakeTimeout(id string) (string, bool) {
+func (s *Server) TakeFault(id, kind string) (string, bool) {
 	if id != s.id {
 		return "", false
 	}
-	return s.faults.TakeTimeout()
+	return s.faults.Take(kind)
 }
 
 func (s *Server) Sweep() {
