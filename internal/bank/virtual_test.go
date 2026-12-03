@@ -19,9 +19,21 @@ func TestVirtualAccounts(t *testing.T) {
 	if va.AccountName != "APP NAME/ADA OBI" || va.Status != "active" || len(va.AccountNumber) != 10 || va.AccountNumber == bz.PoolNUBAN {
 		t.Fatalf("added %+v", va)
 	}
-	credit := func(n int) (string, error) {
-		ans, err := b.Credit(ctx, bank.NIPCredit{SessionID: banktest.Session("999002", n), FromCode: "999002", FromBankName: "Bank B", FromNUBAN: "9020000011", FromName: "TUNDE BELLO", ToNUBAN: va.AccountNumber, Amount: 50_000, CreatedAt: t0}, t0)
+	creditTo := func(n int, to string) (string, error) {
+		ans, err := b.Credit(ctx, bank.NIPCredit{SessionID: banktest.Session("999002", n), FromCode: "999002", FromBankName: "Bank B", FromNUBAN: "9020000011", FromName: "TUNDE BELLO", ToNUBAN: to, Amount: 50_000, CreatedAt: t0}, t0)
 		return ans.Code, err
+	}
+	credit := func(n int) (string, error) { return creditTo(n, va.AccountNumber) }
+	other, err := b.AddBusiness(ctx, "other", "OTHER APP", "", config.HashKey("other"), t0)
+	chk(t, err)
+	lookup := func(owner bank.Business, n int, wantTo, wantRef string) func() error {
+		return func() error {
+			c, err := b.BusinessCredit(ctx, owner, banktest.Session("999002", n))
+			if err == nil && (c.AccountNumber != wantTo || c.CustomerRef != wantRef || c.Amount != 50_000 || c.From.Name != "TUNDE BELLO") {
+				t.Fatalf("credit %d: %+v", n, c)
+			}
+			return err
+		}
 	}
 	poolBalance := func() int64 {
 		n, err := b.L.Balance(ctx, bank.CustomerAccount(bz.PoolNUBAN))
@@ -73,6 +85,21 @@ func TestVirtualAccounts(t *testing.T) {
 			}
 			return err
 		}, nil, ""},
+		{"credit lookup through the virtual account", lookup(bz, 1, va.AccountNumber, "ada-1"), nil, ""},
+		{"statement shows where the credit was sent", func() error {
+			lines, _, err := b.BusinessStatement(ctx, bz, 10, "")
+			if err == nil && (len(lines) != 1 || lines[0].AccountNumber != va.AccountNumber || lines[0].CustomerRef != "ada-1" || lines[0].SessionID != banktest.Session("999002", 1)) {
+				t.Fatalf("statement %+v", lines)
+			}
+			return err
+		}, nil, ""},
+		{"credit straight to the pool", func() error {
+			_, err := creditTo(3, bz.PoolNUBAN)
+			return err
+		}, nil, ""},
+		{"credit lookup for the pool", lookup(bz, 3, bz.PoolNUBAN, ""), nil, ""},
+		{"another business cannot see it", lookup(other, 1, "", ""), bank.ErrUnknownCredit, "bank: unknown credit: " + banktest.Session("999002", 1)},
+		{"a refused credit is not found", lookup(bz, 2, "", ""), bank.ErrUnknownCredit, "bank: unknown credit: " + banktest.Session("999002", 2)},
 		{"close an unknown ref", func() error { return b.CloseVirtualAccount(ctx, bz.ID, "nobody", t0) }, bank.ErrUnknownVirtualAccount, "bank: unknown virtual account: nobody"},
 	}
 	for _, s := range steps {

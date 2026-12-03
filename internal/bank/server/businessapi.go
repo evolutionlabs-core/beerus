@@ -66,6 +66,12 @@ type virtualRequest struct {
 	Name        string `json:"name"`
 }
 
+type businessLine struct {
+	StatementLine
+	AccountNumber string `json:"account_number,omitempty"`
+	CustomerRef   string `json:"customer_ref,omitempty"`
+}
+
 type businessHandler func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business)
 
 func banksOf(ctx context.Context, dir Host) ([]businessBank, error) {
@@ -219,6 +225,27 @@ func (s *Banking) BusinessAPI(dir Host) http.Handler {
 		}
 		web.WriteJSON(w, http.StatusOK, map[string]string{"customer_ref": ref, "status": bank.VirtualClosed})
 	}))
+	mux.HandleFunc("GET /business/v1/statement", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		limit, cursor, err := ListParams(r)
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		lines, next, err := businessStatement(r.Context(), bk, bz, limit, cursor)
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		web.WriteJSON(w, http.StatusOK, web.ListPage(lines, next))
+	}))
+	mux.HandleFunc("GET /business/v1/credits/{session_id}", authed(func(w http.ResponseWriter, r *http.Request, bk Book, bz bank.Business) {
+		credit, err := bk.Bank.BusinessCredit(r.Context(), bz, r.PathValue("session_id"))
+		if err != nil {
+			s.Error(w, r, err)
+			return
+		}
+		web.WriteJSON(w, http.StatusOK, credit)
+	}))
 	mux.HandleFunc("/business/v1/", func(w http.ResponseWriter, r *http.Request) {
 		web.WriteError(w, r, http.StatusNotFound, "not_found", "No such endpoint.")
 	})
@@ -336,6 +363,18 @@ func businessQuote(ctx context.Context, dir Host, bk Book, bz bank.Business, req
 		return control.TransferResult{}, err
 	}
 	return bk.Send.Quote(ctx, control.TransferRequest{FromBank: dir.Bank().ID, From: bz.PoolNUBAN, ToBank: to.id, To: req.AccountNumber, Amount: req.Amount, Narration: req.Narration})
+}
+
+func businessStatement(ctx context.Context, bk Book, bz bank.Business, limit int, cursor string) ([]businessLine, string, error) {
+	lines, next, err := bk.Bank.BusinessStatement(ctx, bz, limit, cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]businessLine, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, businessLine{StatementLine: statementLine(l.Event), AccountNumber: l.AccountNumber, CustomerRef: l.CustomerRef})
+	}
+	return out, next, nil
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request) {
