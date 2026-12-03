@@ -304,6 +304,15 @@ func (b *Bank) PriorNIPSend(ctx context.Context, key string) (PriorSend, bool, e
 	return p, true, nil
 }
 
+func (b *Bank) HasOwnTransfer(ctx context.Context, key string) (bool, error) {
+	var found bool
+	err := b.L.Pool().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM journal_entries WHERE idempotency_key = $1)`, clientKey("own_transfer", key)).Scan(&found)
+	if err != nil {
+		return false, fmt.Errorf("find own transfer for key %s: %w", key, err)
+	}
+	return found, nil
+}
+
 func (b *Bank) SentNIP(ctx context.Context, sessionID string) (int64, error) {
 	var id int64
 	err := b.L.Pool().QueryRow(ctx, `SELECT id FROM journal_entries WHERE session_id = $1 AND idempotency_key LIKE $2 || '%' ORDER BY id LIMIT 1`, sessionID, clientKey("send_nip", "")).Scan(&id)

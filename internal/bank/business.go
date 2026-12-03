@@ -21,6 +21,7 @@ const (
 var (
 	ErrUnknownBusiness = errors.New("bank: unknown business")
 	ErrBusinessAdded   = errors.New("bank: business already added")
+	ErrUnknownTransfer = errors.New("bank: unknown transfer")
 )
 
 type Business struct {
@@ -207,6 +208,61 @@ func (b *Bank) RemoveBusiness(ctx context.Context, id string, at time.Time) erro
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit remove business: %w", err)
+	}
+	return nil
+}
+
+type BusinessTransfer struct {
+	Reference string
+	ToBank    string
+	ToNUBAN   string
+	Amount    int64
+	Narration string
+}
+
+type ClaimedTransfer struct {
+	BusinessTransfer
+	RefusedCode string
+}
+
+func (b *Bank) ClaimReference(ctx context.Context, business string, t BusinessTransfer, at time.Time) error {
+	ct, err := b.L.Pool().Exec(ctx, `INSERT INTO business_transfers (business_id, reference, to_bank, to_nuban, amount_minor, narration, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (business_id, reference) DO NOTHING`, business, t.Reference, t.ToBank, t.ToNUBAN, t.Amount, t.Narration, at)
+	if err != nil {
+		return fmt.Errorf("claim reference %s: %w", t.Reference, err)
+	}
+	if ct.RowsAffected() == 1 {
+		return nil
+	}
+	prior, err := b.BusinessTransfer(ctx, business, t.Reference)
+	if err != nil {
+		return err
+	}
+	if prior.BusinessTransfer != t {
+		return fmt.Errorf("reference %s: %w", t.Reference, ledger.ErrIdempotency)
+	}
+	return nil
+}
+
+func (b *Bank) BusinessTransfer(ctx context.Context, business, reference string) (ClaimedTransfer, error) {
+	t := ClaimedTransfer{BusinessTransfer: BusinessTransfer{Reference: reference}}
+	err := b.L.Pool().QueryRow(ctx, `SELECT to_bank, to_nuban, amount_minor, narration, coalesce(refused_code, '') FROM business_transfers WHERE business_id = $1 AND reference = $2`,
+		business, reference).Scan(&t.ToBank, &t.ToNUBAN, &t.Amount, &t.Narration, &t.RefusedCode)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ClaimedTransfer{}, ErrUnknownTransfer
+	}
+	if err != nil {
+		return ClaimedTransfer{}, fmt.Errorf("read transfer %s: %w", reference, err)
+	}
+	return t, nil
+}
+
+func (b *Bank) RefuseTransfer(ctx context.Context, business, reference, code string) error {
+	if code == "" {
+		return invalid("refusal code is empty")
+	}
+	if _, err := b.L.Pool().Exec(ctx, `UPDATE business_transfers SET refused_code = $3 WHERE business_id = $1 AND reference = $2`, business, reference, code); err != nil {
+		return fmt.Errorf("refuse transfer %s: %w", reference, err)
 	}
 	return nil
 }

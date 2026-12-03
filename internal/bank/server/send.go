@@ -29,6 +29,7 @@ const (
 	sendGrace     = 15 * time.Second
 	sessionOK     = "00"
 	sessionOpen   = "pending"
+	sendKeyPrefix = "k:"
 	transfersPath = "/v1/transfers"
 )
 
@@ -147,7 +148,7 @@ func (s *Sender) external(ctx context.Context, rt Route, req control.TransferReq
 	var prior bank.PriorSend
 	found := false
 	if req.Key != "" {
-		sendKey = "k:" + req.Key
+		sendKey = sendKeyPrefix + req.Key
 		if prior, found, err = b.PriorNIPSend(ctx, sendKey); err != nil {
 			return res, err
 		}

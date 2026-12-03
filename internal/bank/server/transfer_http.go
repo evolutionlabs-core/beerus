@@ -98,6 +98,14 @@ func (s *Banking) HandleStatusQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, err := send.StatusQuery(r.Context(), sid)
+	if err != nil {
+		s.statusError(w, r, sid, err)
+		return
+	}
+	web.WriteJSON(w, http.StatusOK, sess)
+}
+
+func (s *Banking) statusError(w http.ResponseWriter, r *http.Request, sid string, err error) {
 	var peer *control.PeerError
 	var away *control.UnavailableError
 	switch {
@@ -108,9 +116,7 @@ func (s *Banking) HandleStatusQuery(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &away), errors.As(err, &peer):
 		s.Log.Warn("status query not answered", "session", sid, "err", err)
 		web.WriteError(w, r, http.StatusServiceUnavailable, "nibss_unavailable", "NIBSS could not be asked about the session. Try again soon.")
-	case err != nil:
-		s.Error(w, r, err)
 	default:
-		web.WriteJSON(w, http.StatusOK, sess)
+		s.Error(w, r, err)
 	}
 }

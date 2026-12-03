@@ -134,6 +134,8 @@ The business API takes the key as `Authorization: Bearer BUSINESS_KEY`. Banks ar
 | `GET /business/v1/banks` | Every bank's code and name |
 | `GET /business/v1/name-enquiry?bank_code=BANK_CODE&account_number=ACCOUNT_NUMBER` | The name on an account at any bank |
 | `POST /business/v1/transfers/quote` | Fee, stamp duty and total for `{"bank_code","account_number","amount_minor"}` |
+| `POST /business/v1/transfers` | Send from the pool. Needs an `Idempotency-Key` of 1 to 64 letters, digits, `-` or `_`, which is also the transfer's reference |
+| `GET /business/v1/transfers/REFERENCE` | The transfer's status: success, pending or failed. Success and failed carry the NIP response code |
 
 ### Cash
 
