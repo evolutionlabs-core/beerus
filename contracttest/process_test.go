@@ -252,7 +252,7 @@ func TestProcesses(t *testing.T) {
 
 	c.ok("bank", "create", "--name", "Bank A")
 	customer, _ := c.capture(`Created customer (cus_\w+), Ada Obi, at bank-a`, "customer", "create", "--bank", "bank-a", "--name", "Ada Obi", "--phone", "08030000000", "--dob", "1990-04-12")
-	account, _ := c.capture(`Opened savings account (\d{10}) for Ada Obi`, "account", "open", "--bank", "bank-a", "--customer", customer, "--type", "savings")
+	account, _ := c.capture(`Opened tier 1 savings account (\d{10}) for Ada Obi`, "account", "open", "--bank", "bank-a", "--customer", customer, "--type", "savings")
 	c.ok("deposit", account, "--bank", "bank-a", "--amount", "5,000.50")
 	token, err := config.ReadSecret(filepath.Join(dir, "control-token"))
 	if err != nil {
