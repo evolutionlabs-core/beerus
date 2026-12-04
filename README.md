@@ -109,7 +109,7 @@ beerus statement TUNDE_ACCOUNT --bank bank-b
 |---|---|
 | Create banks, customers and accounts | [Banks](https://github.com/evolutionlabs-core/beerus/wiki/Banks), [Customers and accounts](https://github.com/evolutionlabs-core/beerus/wiki/Customers-and-accounts) |
 | Send money between banks | [Transfers](https://github.com/evolutionlabs-core/beerus/wiki/Transfers), [Settlement](https://github.com/evolutionlabs-core/beerus/wiki/Settlement) |
-| Connect my fintech to a sponsor bank | [Businesses](https://github.com/evolutionlabs-core/beerus/wiki/Businesses), [Webhooks](https://github.com/evolutionlabs-core/beerus/wiki/Webhooks) |
+| Connect my application to a sponsor bank | [Businesses](https://github.com/evolutionlabs-core/beerus/wiki/Businesses), [Webhooks](https://github.com/evolutionlabs-core/beerus/wiki/Webhooks) |
 | Make a bank go down or a transfer time out | [Faults](https://github.com/evolutionlabs-core/beerus/wiki/Faults) |
 | Read a customer's accounts from my app | [Connect](https://github.com/evolutionlabs-core/beerus/wiki/Connect) |
 | Save and share a setup | [Setup file](https://github.com/evolutionlabs-core/beerus/wiki/Setup-file) |
