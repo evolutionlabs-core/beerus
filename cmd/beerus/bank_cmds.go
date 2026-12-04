@@ -766,6 +766,24 @@ func cmdNip(args []string) error {
 		if err != nil {
 			return err
 		}
+		switch args[0] {
+		case "participants":
+			return f.show(out, func() error { return printParticipants(out) })
+		case "settlement":
+			return f.show(out, func() error { return printSettlement(out) })
+		case "positions":
+			return f.show(out, func() error {
+				faults, err := c.do("GET", "/faults", nil)
+				if err != nil {
+					return err
+				}
+				list, err := decodeList[control.Fault](faults)
+				if err != nil {
+					return err
+				}
+				return printPositions(out, list)
+			})
+		}
 		pretty(out)
 		return nil
 	}
