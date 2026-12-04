@@ -11,6 +11,7 @@ import (
 
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/core"
+	"github.com/evolutionlabs-core/beerus/internal/nip"
 	"github.com/evolutionlabs-core/beerus/internal/world"
 )
 
@@ -69,6 +70,14 @@ func (s *Stack) suspended(bank string) {
 	s.t.Cleanup(func() {
 		s.ctl("POST", "/banks/"+bank+"/resume", nil)
 		s.waitPhase(bank, core.PhaseActive)
+		waitFor(s.t, waitLimit, "NIBSS to see "+bank+" active", func() bool {
+			for _, d := range s.ctl("GET", "/nip/participants", nil)["data"].([]any) {
+				if p := d.(map[string]any); p["bank_id"] == bank {
+					return p["status"] == nip.StatusActive
+				}
+			}
+			return false
+		})
 	})
 }
 
