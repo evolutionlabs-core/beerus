@@ -70,13 +70,15 @@ func (s *Stack) suspended(bank string) {
 	s.t.Cleanup(func() {
 		s.ctl("POST", "/banks/"+bank+"/resume", nil)
 		s.waitPhase(bank, core.PhaseActive)
-		waitFor(s.t, waitLimit, "NIBSS to see "+bank+" active", func() bool {
-			for _, d := range s.ctl("GET", "/nip/participants", nil)["data"].([]any) {
-				if p := d.(map[string]any); p["bank_id"] == bank {
-					return p["status"] == nip.StatusActive
-				}
+		code := ""
+		for _, d := range s.ctl("GET", "/nip/participants", nil)["data"].([]any) {
+			if p := d.(map[string]any); p["bank_id"] == bank {
+				code = fmt.Sprint(p["nip_code"])
 			}
-			return false
+		}
+		waitFor(s.t, waitLimit, bank+" to answer name enquiries", func() bool {
+			ne := s.ctl("GET", "/nip/name-enquiry?bank_code="+code+"&account_number=0000000001", nil)
+			return ne["response_code"] != nip.Unavailable
 		})
 	})
 }
