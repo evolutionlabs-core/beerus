@@ -193,8 +193,8 @@ func TestBankCLI(t *testing.T) {
 		{[]string{"deposit", a1, "--bank", "bank-a", "--amount", "ten"}, `beerus: Amount "ten" must look like 25000 or 25000.50 (naira).`},
 		{[]string{"deposit", a1, "--bank", "bank-a", "--amount", "1.234"}, `beerus: Amount "1.234" must look like 25000 or 25000.50 (naira).`},
 		{[]string{"deposit", a1, "--bank", "bank-a", "--amount", "0"}, `beerus: Amount "0" must be a positive naira amount.`},
-		{[]string{"deposit", "--amount", "5"}, `beerus: "--amount" should be a value, not a flag; usage: beerus deposit <nuban> --amount NAIRA [options]`},
-		{[]string{"deposit"}, "beerus: usage: beerus deposit <nuban> --amount NAIRA [options]"},
+		{[]string{"deposit", "--amount", "5"}, "beerus: missing <nuban>; usage: beerus deposit <nuban> --amount NAIRA [options]"},
+		{[]string{"deposit"}, "beerus: missing <nuban>; usage: beerus deposit <nuban> --amount NAIRA [options]"},
 		{[]string{"deposit", "0000000000", "--bank", "bank-a", "--amount", "5"}, "beerus: No such account."},
 		{[]string{"deposit", a1, "--bank", "bank-z", "--amount", "5"}, "beerus: No such bank."},
 		{[]string{"withdraw", a2, "--bank", "bank-a", "--amount", "999999"}, "beerus: Account " + a2 + " holds ₦1,000.00 and ₦999,999.00 was asked for; withdraw ₦1,000.00 or less."},
@@ -222,8 +222,8 @@ func TestBankCLI(t *testing.T) {
 		{[]string{"fault", "clear", "--bank", "bank-z"}, `beerus: No bank "bank-z".`},
 		{[]string{"fault", "sideways"}, "beerus: usage: beerus fault down|timeout|drop-response|settlement-delay|list|clear"},
 		{[]string{"nip", "status", "000000000000"}, "beerus: No NIP session has that ID."},
-		{[]string{"nip", "status"}, "beerus: usage: beerus nip status <session_id> [options]"},
-		{[]string{"use"}, "beerus: usage: beerus use <bank>"},
+		{[]string{"nip", "status"}, "beerus: missing <session_id>; usage: beerus nip status <session_id> [options]"},
+		{[]string{"use"}, "beerus: missing <bank>; usage: beerus use <bank>"},
 		{[]string{"use", "bank-z"}, `beerus: bank "bank-z" is not in this setup; the banks are bank-a, bank-b`},
 	}
 	for _, tc := range cases {

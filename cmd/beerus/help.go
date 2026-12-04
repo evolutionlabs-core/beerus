@@ -206,21 +206,33 @@ func parseAfter(path string, fs *flag.FlagSet, args []string, positional int) ([
 	if helpRequested(args) {
 		return nil, leafHelp(path, fs)
 	}
-	if len(args) < positional {
-		return nil, usageError(path)
+	given := 0
+	for given < positional && given < len(args) && !strings.HasPrefix(args[given], "-") {
+		given++
 	}
-	for _, a := range args[:positional] {
-		if strings.HasPrefix(a, "-") {
-			return nil, fmt.Errorf("%q should be a value, not a flag; %w", a, usageError(path))
-		}
-	}
-	if err := parseFlags(path, fs, args[positional:]); err != nil {
+	if err := parseFlags(path, fs, args[given:]); err != nil {
 		return nil, err
+	}
+	if given < positional {
+		return nil, missingError(path, positional-given)
 	}
 	if fs.NArg() > 0 {
 		return nil, fmt.Errorf("unexpected argument %q; %w", fs.Arg(0), usageError(path))
 	}
 	return args[:positional], nil
+}
+
+func missingError(path string, missing int) error {
+	var names []string
+	for _, w := range strings.Fields(usageLine(path)) {
+		if strings.HasPrefix(w, "<") {
+			names = append(names, w)
+		}
+	}
+	if len(names) < missing {
+		return usageError(path)
+	}
+	return fmt.Errorf("missing %s; %w", strings.Join(names[len(names)-missing:], " "), usageError(path))
 }
 
 func noFlags(path string, args []string, positional int) ([]string, error) {
