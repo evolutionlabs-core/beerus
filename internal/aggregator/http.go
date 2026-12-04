@@ -82,7 +82,8 @@ func (s idemStore) Commit(scope string, rec *web.Record) error {
 	s.a.mu.Lock()
 	defer s.a.mu.Unlock()
 	if rec != nil {
-		s.a.idemPutLocked(scope, rec.Hash, rec.Status, rec.ContentType, rec.Body)
+		rec.CreatedReal = s.a.clock.Real()
+		s.a.st.Idem[scope] = rec
 	}
 	if s.a.statePath == "" {
 		return nil
@@ -97,10 +98,6 @@ func (a *App) idemGetLocked(scope string) *web.Record {
 		return nil
 	}
 	return rec
-}
-
-func (a *App) idemPutLocked(scope, hash string, status int, contentType string, body []byte) {
-	a.st.Idem[scope] = &web.Record{Hash: hash, Status: status, ContentType: contentType, Body: body, CreatedReal: a.clock.Real()}
 }
 
 func (a *App) idempotent(next http.HandlerFunc) http.HandlerFunc {
