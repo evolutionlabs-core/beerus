@@ -38,7 +38,7 @@ func TestGenesisIsPostedAtTheProvisioningTimeOnce(t *testing.T) {
 	profile := bank.Profile{ID: "bank-g", Name: "Bank G", NIPCode: "999007", NUBANCode: "907"}
 	fees := banktest.Fees(t)
 	for _, at := range []time.Time{first, second} {
-		books, err := store.OpenBooks(t.Context(), url, name, profile, fees, at, openbanking.Migrate)
+		books, err := store.OpenBooks(t.Context(), url, name, profile, fees, banktest.Limits(t), at, openbanking.Migrate)
 		chk(t, err)
 		var got time.Time
 		var n int

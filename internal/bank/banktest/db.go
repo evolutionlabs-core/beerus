@@ -102,3 +102,12 @@ func Fees(t testing.TB) *charges.Schedule {
 	}
 	return charges.New(pack.Fees)
 }
+
+func Limits(t testing.TB) ledger.Limits {
+	t.Helper()
+	pack, err := countrypack.Nigeria()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ledger.NewLimits(pack.KYCTiers)
+}

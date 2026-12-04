@@ -88,6 +88,8 @@ func refusalCode(err error) (string, bool) {
 		return nip.InvalidAccount, true
 	case errors.Is(err, ledger.ErrAccountFrozen):
 		return nip.Restricted, true
+	case errors.Is(err, ledger.ErrBalanceCap):
+		return nip.OverCap, true
 	case errors.Is(err, ledger.ErrOverflow):
 		return overflowCode, true
 	}

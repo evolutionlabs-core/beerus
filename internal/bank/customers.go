@@ -31,8 +31,9 @@ const (
 )
 
 const (
-	CustomerKYCTier = 3
-	PoolKYCTier     = 0
+	DefaultKYCTier = 1
+	MaxKYCTier     = 3
+	PoolKYCTier    = 0
 )
 
 const (
@@ -251,12 +252,14 @@ func (o opened) matches(customer, product string) (ledger.Account, error) {
 	return o.account, nil
 }
 
-func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, at time.Time) (ledger.Account, error) {
+func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, tier int, at time.Time) (ledger.Account, error) {
 	switch {
 	case key == "":
 		return ledger.Account{}, invalid("idempotency key is empty")
 	case product != ProductCurrent && product != ProductSavings:
 		return ledger.Account{}, invalid("account type %q must be %s or %s", product, ProductCurrent, ProductSavings)
+	case !validTier(tier):
+		return ledger.Account{}, tierInvalid(tier)
 	case at.IsZero():
 		return ledger.Account{}, invalid("time is empty")
 	}
@@ -287,7 +290,7 @@ func (b *Bank) OpenAccount(ctx context.Context, key, customer, product string, a
 	if status == CustomerClosed {
 		return ledger.Account{}, fmt.Errorf("%w: %s", ErrCustomerClosed, customer)
 	}
-	id, err := b.insertAccount(ctx, tx, name, product, customer, CustomerKYCTier)
+	id, err := b.insertAccount(ctx, tx, name, product, customer, tier)
 	if err != nil {
 		return ledger.Account{}, err
 	}

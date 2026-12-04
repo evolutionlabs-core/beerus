@@ -64,7 +64,7 @@ func newAdminBank(t *testing.T) *adminBank {
 	t.Helper()
 	ctx := context.Background()
 	a := &adminBank{t: t, logs: &strings.Builder{}}
-	a.books = bank.New(ledger.New(banktest.Schema(t), nil), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014", PasswordCost: bcrypt.MinCost}, banktest.Fees(t))
+	a.books = bank.New(ledger.New(banktest.Schema(t), banktest.Limits(t)), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014", PasswordCost: bcrypt.MinCost}, banktest.Fees(t))
 	chk(t, a.books.Setup(ctx))
 	chk(t, a.books.Genesis(ctx, 1_000_000_000_000, 200_000_000_000, adminNow))
 	ada, err := a.books.CreateCustomer(ctx, "cus-ada", "ADA OBI", "+2348030000001", dob, adminBVN, "ada", hashOf(t, "pw"), adminNow)
@@ -78,7 +78,7 @@ func newAdminBank(t *testing.T) *adminBank {
 }
 
 func (a *adminBank) open(customer, key string, deposit int64) string {
-	acc, err := a.books.OpenAccount(context.Background(), key, customer, bank.ProductCurrent, adminNow)
+	acc, err := a.books.OpenAccount(context.Background(), key, customer, bank.ProductCurrent, bank.DefaultKYCTier, adminNow)
 	chk(a.t, err)
 	_, err = a.books.CashDeposit(context.Background(), "dep-"+key, acc.NUBAN, deposit, adminNow)
 	chk(a.t, err)

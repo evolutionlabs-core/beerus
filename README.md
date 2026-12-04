@@ -106,10 +106,13 @@ Create customers and open accounts for them.
 
 ```bash
 beerus customer create --bank bank-a --name "Ada Obi" --phone 08031234567 --dob 1990-05-14 --username ada --password ada123
-beerus account open --bank bank-a --customer CUSTOMER_ID --type current
+beerus account open --bank bank-a --customer CUSTOMER_ID --type current --tier 2
+beerus account tier NUBAN --bank bank-a --tier 3
 beerus customers --bank bank-a
 beerus accounts --bank bank-a
 ```
+
+Every account has a CBN KYC tier, 1 by default. Tier 1 holds at most ₦300,000 and sends ₦50,000 a day, tier 2 holds ₦500,000 and sends ₦200,000, and tier 3 has no balance cap and sends ₦5,000,000. A credit past the cap is refused, and a NIP credit gets response code 61. Moving down is refused while the balance is above the new cap.
 
 ### Businesses
 

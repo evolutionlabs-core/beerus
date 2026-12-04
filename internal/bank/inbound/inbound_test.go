@@ -63,14 +63,14 @@ func session(n int) string {
 func newStack(t *testing.T) *stack {
 	t.Helper()
 	ctx := context.Background()
-	b := bank.New(ledger.New(banktest.Schema(t), nil), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: nipCode, NUBANCode: nubanCode}, banktest.Fees(t))
+	b := bank.New(ledger.New(banktest.Schema(t), banktest.Limits(t)), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: nipCode, NUBANCode: nubanCode}, banktest.Fees(t))
 	chk(t, b.Setup(ctx))
 	chk(t, b.Genesis(ctx, 1000000000000, 200000000000, t0))
 	s := &stack{bank: b, client: &http.Client{Timeout: clientLimit}}
 	for i, deposit := range []int64{startAmount, 0, 0} {
 		c, err := b.CreateCustomer(ctx, fmt.Sprintf("c%d", i), "ADA OBI", "+2348030000001", clock.Date{Y: 1990, M: 1, D: 1}, "22912345678", "", "", t0)
 		chk(t, err)
-		acc, err := b.OpenAccount(ctx, fmt.Sprintf("a%d", i), c.ID, bank.ProductCurrent, t0)
+		acc, err := b.OpenAccount(ctx, fmt.Sprintf("a%d", i), c.ID, bank.ProductCurrent, bank.MaxKYCTier, t0)
 		chk(t, err)
 		if deposit > 0 {
 			_, err := b.CashDeposit(ctx, "open:"+acc.NUBAN, acc.NUBAN, deposit, t0)

@@ -19,12 +19,12 @@ type Books struct {
 	Inst bank.Profile
 }
 
-func OpenBooks(ctx context.Context, url, name string, inst bank.Profile, fees *charges.Schedule, genesisAt time.Time, migrations ...Migration) (*Books, error) {
+func OpenBooks(ctx context.Context, url, name string, inst bank.Profile, fees *charges.Schedule, limits ledger.Limits, genesisAt time.Time, migrations ...Migration) (*Books, error) {
 	st, err := Open(ctx, url, name, migrations...)
 	if err != nil {
 		return nil, err
 	}
-	b := bank.New(ledger.New(st.Pool, nil), inst, fees)
+	b := bank.New(ledger.New(st.Pool, limits), inst, fees)
 	if err := b.Setup(ctx); err != nil {
 		st.Close()
 		return nil, err

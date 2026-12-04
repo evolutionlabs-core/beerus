@@ -458,6 +458,7 @@ paths:
                     type: savings
                     status: active
                     currency: NGN
+                    tier: 1
                     balance_minor: 500000
                 next_cursor: '0123456789'
         '400':
@@ -470,7 +471,7 @@ paths:
       operationId: openAccount
       tags: [bank]
       summary: Open an account
-      description: Opens a `current` or `savings` account for a customer and gives it a NUBAN. It takes the `Idempotency-Key`. A repeat with the same key and body returns the first account, and the same key for a different customer or type returns `422 idempotency_key_reused`.
+      description: Opens a `current` or `savings` account for a customer at KYC tier 1, 2 or 3, and gives it a NUBAN. `tier` is 1 when left out. A credit that would take the balance past the tier cap is refused with `422 balance_cap`, and a NIP credit with response code `61`. It takes the `Idempotency-Key`. A repeat with the same key and body returns the first account, and the same key for a different customer or type returns `422 idempotency_key_reused`.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -482,6 +483,7 @@ paths:
             example:
               customer: cus_01JBC8A5T3ZK
               type: savings
+              tier: 1
       responses:
         '201':
           description: The account was opened, or this is a replay of the first answer.
@@ -499,6 +501,7 @@ paths:
                 type: savings
                 status: active
                 currency: NGN
+                tier: 1
                 balance_minor: 0
         '400':
           $ref: '#/components/responses/BankBadRequest'
@@ -532,6 +535,52 @@ paths:
               example:
                 nuban: '0123456789'
                 status: closed
+        '400':
+          $ref: '#/components/responses/BankBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/BankNotFound'
+        '409':
+          $ref: '#/components/responses/BankConflict'
+        '422':
+          $ref: '#/components/responses/BankUnprocessable'
+  /v1/accounts/{nuban}/tier:
+    post:
+      operationId: changeAccountTier
+      tags: [bank]
+      summary: Change the tier of an account
+      description: Moves an account up or down to KYC tier 1, 2 or 3. A move to a tier whose cap is below the balance returns `422 balance_cap` with the amount to withdraw first. It takes the `Idempotency-Key`, and a repeat returns the first answer.
+      parameters:
+        - $ref: '#/components/parameters/NUBANPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TierRequest'
+            example:
+              tier: 2
+      responses:
+        '200':
+          description: The account is at the new tier.
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                nuban: '0123456789'
+                name: Ada Obi
+                customer: cus_01JBC8A5T3ZK
+                type: savings
+                status: active
+                currency: NGN
+                tier: 2
+                balance_minor: 500000
         '400':
           $ref: '#/components/responses/BankBadRequest'
         '401':
@@ -583,7 +632,7 @@ paths:
       operationId: depositCash
       tags: [bank]
       summary: Deposit cash into an account
-      description: Puts cash into an account at this bank's counter. `amount` is naira, such as `5000` or `5,000.50`, with at most two decimals. The answer has the amount and the new balance in kobo. It takes the `Idempotency-Key`. A repeat with the same key and body returns the first answer with an `Idempotent-Replayed` header.
+      description: Puts cash into an account at this bank's counter. `amount` is naira, such as `5000` or `5,000.50`, with at most two decimals. The answer has the amount and the new balance in kobo. A deposit past the tier balance cap returns `422 balance_cap` with the most that fits. It takes the `Idempotency-Key`. A repeat with the same key and body returns the first answer with an `Idempotent-Replayed` header.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -856,6 +905,7 @@ paths:
                 type: savings
                 status: active
                 currency: NGN
+                tier: 1
                 balance_minor: 500000
         '401':
           $ref: '#/components/responses/Unauthenticated'
@@ -889,6 +939,7 @@ paths:
                 type: savings
                 status: frozen
                 currency: NGN
+                tier: 1
                 balance_minor: 500000
         '400':
           $ref: '#/components/responses/BankBadRequest'
@@ -1586,7 +1637,7 @@ components:
     Account:
       type: object
       description: A customer account with its balance.
-      required: [nuban, name, customer, type, status, currency, balance_minor]
+      required: [nuban, name, customer, type, status, currency, tier, balance_minor]
       properties:
         nuban:
           type: string
@@ -1608,6 +1659,10 @@ components:
         currency:
           type: string
           description: The currency code. It is `NGN`.
+        tier:
+          type: integer
+          description: The KYC tier. Tier 1 holds at most ₦300,000 and tier 2 at most ₦500,000. Tier 3 has no balance cap.
+          enum: [1, 2, 3]
         balance_minor:
           type: integer
           format: int64
@@ -1624,6 +1679,19 @@ components:
           type: string
           description: The account product.
           enum: [current, savings]
+        tier:
+          type: integer
+          description: The KYC tier. It is 1 when left out.
+          enum: [1, 2, 3]
+    TierRequest:
+      type: object
+      description: The tier to move an account to.
+      required: [tier]
+      properties:
+        tier:
+          type: integer
+          description: The new KYC tier.
+          enum: [1, 2, 3]
     AccountPage:
       type: object
       description: One page of accounts.
@@ -2312,6 +2380,13 @@ components:
                 error:
                   code: daily_limit
                   message: 'Account 0123456789 has used ₦90,000.00 of its ₦100,000.00 daily limit and ₦20,000.00 was asked for; withdraw ₦10,000.00 or less today.'
+                  request_id: req_01JBC8A5T3ZK
+            balance_cap:
+              summary: A deposit or tier change past the tier balance cap.
+              value:
+                error:
+                  code: balance_cap
+                  message: 'Account 0123456789 holds ₦250,000.00 and its tier allows ₦300,000.00; deposit ₦50,000.00 or less, or move it to a higher tier.'
                   request_id: req_01JBC8A5T3ZK
             account_restricted:
               summary: The account is closed, frozen or post-no-debit.

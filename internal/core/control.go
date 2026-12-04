@@ -61,6 +61,7 @@ func (a *App) ControlHandler() http.Handler {
 	mux.HandleFunc("GET /banks/{id}/accounts", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/accounts", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/accounts/{nuban}/close", a.atBank)
+	mux.HandleFunc("POST /banks/{id}/accounts/{nuban}/tier", a.atBank)
 	mux.HandleFunc("GET /banks/{id}/accounts/{nuban}/statement", a.atBank)
 	mux.HandleFunc("POST /banks/{id}/deposits", a.atBankSyncing)
 	mux.HandleFunc("POST /banks/{id}/withdrawals", a.atBankSyncing)

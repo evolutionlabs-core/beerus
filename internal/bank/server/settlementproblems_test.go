@@ -25,7 +25,7 @@ func fundedBank(t *testing.T) (*bank.Bank, string) {
 	chk(t, b.Genesis(ctx, control.GenesisSettlement, 200000000000, problemsAt))
 	c, err := b.CreateCustomer(ctx, "c0", "Ada Obi", "+2348030000001", dob, "22912345678", "", "", problemsAt)
 	chk(t, err)
-	acc, err := b.OpenAccount(ctx, "a0", c.ID, bank.ProductCurrent, problemsAt)
+	acc, err := b.OpenAccount(ctx, "a0", c.ID, bank.ProductCurrent, bank.MaxKYCTier, problemsAt)
 	chk(t, err)
 	_, err = b.CashDeposit(ctx, "open:"+acc.NUBAN, acc.NUBAN, 50000000, problemsAt)
 	chk(t, err)

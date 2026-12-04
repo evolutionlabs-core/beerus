@@ -68,7 +68,7 @@ const templates = `
 </div>
 <div class="grid gap-3 sm:grid-cols-2">
 {{range .Accounts}}<a href="/accounts/{{.NUBAN}}" class="group rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-raised">
-<div class="flex items-start justify-between gap-3"><div><p class="text-[14px]">{{title .Type}} account</p><p class="num mt-0.5 text-[12.5px] text-muted">{{.NUBAN}}</p></div></div>
+<div class="flex items-start justify-between gap-3"><div><p class="text-[14px]">{{title .Type}} account</p><p class="mt-0.5 text-[12.5px] text-muted"><span class="num">{{.NUBAN}}</span> · Tier {{.KYCTier}}</p></div></div>
 <p class="mt-6 text-[12.5px] text-muted">Available balance</p>
 <p class="mt-1 text-[24px] tracking-tight tabular-nums">{{naira .Available}}</p>
 <p class="mt-1 text-[12.5px] text-faint">Ledger balance {{naira .Ledger}}</p>
@@ -80,7 +80,7 @@ const templates = `
 {{with .Transfer}}<p class="mb-6 rounded-xl border border-pos/30 bg-pos/10 px-4 py-3 text-[13.5px] text-pos">{{.}}</p>{{end}}
 <a href="/accounts" class="text-[13px] text-muted hover:text-ink">← Accounts</a>
 <div class="mt-4 mb-7 flex flex-wrap items-end justify-between gap-4">
-<div><h1 class="text-[24px]">{{title .A.Type}} account</h1><p class="mt-1 text-[13.5px] text-muted"><span class="num">{{.A.NUBAN}}</span> · {{.A.Name}}</p></div>
+<div><h1 class="text-[24px]">{{title .A.Type}} account</h1><p class="mt-1 text-[13.5px] text-muted"><span class="num">{{.A.NUBAN}}</span> · {{.A.Name}} · Tier {{.A.KYCTier}}</p></div>
 <div class="text-right"><p class="text-[12.5px] text-muted">Available balance</p><p class="text-[26px] tracking-tight tabular-nums">{{naira .A.Available}}</p></div>
 </div>
 <div class="mb-4 flex gap-2"><a href="/transfer?from={{.A.NUBAN}}" class="btn btn-primary btn-sm">Send money</a></div>

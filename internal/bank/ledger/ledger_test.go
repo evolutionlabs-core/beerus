@@ -16,7 +16,7 @@ var at = time.Date(2026, 3, 2, 10, 0, 0, 0, clock.Lagos)
 
 func setup(t *testing.T) (*ledger.Ledger, context.Context) {
 	ctx := context.Background()
-	l := ledger.New(banktest.Schema(t), ledger.Limits{1: 5000000, 3: 1 << 50})
+	l := ledger.New(banktest.Schema(t), ledger.Limits{1: {DailyOutflow: 5000000}, 3: {DailyOutflow: 1 << 50}})
 	for _, a := range []ledger.Account{
 		{Code: "CASH", Name: "Cash", Kind: ledger.Asset},
 		{Code: "INCOME", Name: "Income", Kind: ledger.Income},

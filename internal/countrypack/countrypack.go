@@ -85,6 +85,39 @@ func (d DepositInsurance) Limit(bankType string) (int64, error) {
 	return d.Limits[class], nil
 }
 
+type KYCTier struct {
+	Tier         int   `yaml:"tier"`
+	DailyOutflow int64 `yaml:"daily_outflow_minor"`
+	MaxBalance   int64 `yaml:"max_balance_minor"`
+}
+
+type KYCTiers struct {
+	Tiers       []KYCTier `yaml:"tiers"`
+	Placeholder string    `yaml:"placeholder"`
+	Source      string    `yaml:"source"`
+}
+
+func (k KYCTiers) check() error {
+	if k.Source == "" {
+		return fmt.Errorf("kyc_tiers has no source")
+	}
+	if len(k.Tiers) == 0 {
+		return fmt.Errorf("kyc_tiers has no tiers")
+	}
+	for i, t := range k.Tiers {
+		if t.Tier != i+1 {
+			return fmt.Errorf("kyc_tiers entry %d is tier %d; number the tiers 1, 2, 3 in order", i+1, t.Tier)
+		}
+		if t.DailyOutflow <= 0 {
+			return fmt.Errorf("kyc_tiers tier %d needs daily_outflow_minor above zero", t.Tier)
+		}
+		if t.MaxBalance < 0 {
+			return fmt.Errorf("kyc_tiers tier %d has max_balance_minor %d; use zero or more, zero for no cap", t.Tier, t.MaxBalance)
+		}
+	}
+	return nil
+}
+
 type Band struct {
 	UpTo int64 `yaml:"up_to_minor"`
 	Fee  int64 `yaml:"fee_minor"`
@@ -125,6 +158,7 @@ type Pack struct {
 	BankCodes        BankCodes        `yaml:"bank_codes"`
 	Phone            Phone            `yaml:"phone"`
 	DepositInsurance DepositInsurance `yaml:"deposit_insurance"`
+	KYCTiers         KYCTiers         `yaml:"kyc_tiers"`
 	Fees             Fees             `yaml:"fees"`
 	Link             Link             `yaml:"link"`
 }
@@ -147,6 +181,9 @@ func Nigeria() (*Pack, error) {
 		return nil, fmt.Errorf("country pack NG: %w", err)
 	}
 	if err := p.Fees.check(); err != nil {
+		return nil, fmt.Errorf("country pack NG: %w", err)
+	}
+	if err := p.KYCTiers.check(); err != nil {
 		return nil, fmt.Errorf("country pack NG: %w", err)
 	}
 	if p.Link.HistoryDays <= 0 || p.Link.Source == "" {

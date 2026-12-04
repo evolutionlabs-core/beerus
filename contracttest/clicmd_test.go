@@ -49,9 +49,9 @@ func TestBankCLI(t *testing.T) {
 		t.Errorf("no next page hint: %q", out)
 	}
 
-	a1, out := c.capture(`Opened current account (\d{10}) for Adaeze Okafor \(`+adaID+`\) at bank-a\. Balance ₦0\.00\.`, "account", "open", "--bank", "bank-a", "--customer", adaID, "--type", "current")
-	a2, _ := c.capture(`Opened savings account (\d{10})`, "account", "open", "--bank", "bank-a", "--customer", adaID, "--type", "savings")
-	b1, _ := c.capture(`Opened current account (\d{10})`, "account", "open", "--bank", "bank-b", "--customer", chidiID, "--type", "current")
+	a1, out := c.capture(`Opened tier 1 current account (\d{10}) for Adaeze Okafor \(`+adaID+`\) at bank-a\. Balance ₦0\.00\.`, "account", "open", "--bank", "bank-a", "--customer", adaID, "--type", "current")
+	a2, _ := c.capture(`Opened tier 2 savings account (\d{10})`, "account", "open", "--bank", "bank-a", "--customer", adaID, "--type", "savings", "--tier", "2")
+	b1, _ := c.capture(`Opened tier 1 current account (\d{10})`, "account", "open", "--bank", "bank-b", "--customer", chidiID, "--type", "current")
 	if out := c.ok("accounts", "--bank", "bank-a", "--customer", adaID); !strings.Contains(out, a1) || !strings.Contains(out, a2) || !strings.Contains(out, "2 accounts on this page.") {
 		t.Errorf("accounts: %q", out)
 	}
@@ -67,6 +67,9 @@ func TestBankCLI(t *testing.T) {
 	}
 	if got := c.ok("transfer", "--from-bank", "bank-a", "--from", a1, "--to", a2, "--amount", "1000"); !matches(`Moved ₦1,000\.00 from `+a1+` to `+a2+`, Adaeze Okafor, at `+watTime()+`\. Balance ₦4,000\.00\.\n`, got) {
 		t.Errorf("same-bank transfer: %q", got)
+	}
+	if got := c.ok("account", "tier", a2, "--bank", "bank-a", "--tier", "3"); got != "Account "+a2+" at bank-a is now tier 3. Balance ₦1,000.00.\n" {
+		t.Errorf("account tier: %q", got)
 	}
 
 	sent := c.json("transfer", "--bank", "bank-a", "--from", a1, "--to", b1, "--to-bank", "bank-b", "--amount", "1000", "--narration", "rent")
@@ -182,9 +185,11 @@ func TestBankCLI(t *testing.T) {
 		{[]string{"customer", "create", "--bank", "bank-a", "--name", "X", "--phone", "08031234567", "--dob", "soon"}, `beerus: Dob "soon" must be a date like 1990-04-21.`},
 		{[]string{"customer", "close", adaID, "--bank", "bank-a"}, "beerus: Customer has open accounts: customer " + adaID + " still has 2 open accounts; close them first."},
 		{[]string{"customer", "close", "cus_none", "--bank", "bank-a"}, "beerus: No such customer."},
-		{[]string{"account", "open", "--bank", "bank-a", "--customer", adaID}, "beerus: --customer and --type are required; usage: beerus account open --customer ID --type current|savings [options]"},
+		{[]string{"account", "open", "--bank", "bank-a", "--customer", adaID}, "beerus: --customer and --type are required; usage: beerus account open --customer ID --type current|savings [--tier 1|2|3] [options]"},
 		{[]string{"account", "close", a1, "--bank", "bank-a"}, "beerus: Account balance is not zero: account " + a1 + " holds ₦1,989.50; move it out by transfer or cash first."},
-		{[]string{"account"}, "beerus: usage: beerus account open|close"},
+		{[]string{"account"}, "beerus: usage: beerus account open|close|tier"},
+		{[]string{"account", "tier", a1, "--bank", "bank-a"}, "beerus: --tier is required; usage: beerus account tier <nuban> --tier 1|2|3 [options]"},
+		{[]string{"account", "tier", a1, "--bank", "bank-a", "--tier", "9"}, "beerus: Tier 9 must be 1, 2 or 3."},
 		{[]string{"accounts", "--bank", "bank-a", "--limit", "0"}, "beerus: Limit must be a number from 1 to 1000."},
 		{[]string{"accounts", "--bank", "bank-a", "--cursor", "junk"}, "beerus: That cursor is not valid. Use next_cursor from the last page."},
 		{[]string{"statement", a1, "--bank", "bank-a", "--from", "tomorrow"}, `beerus: From "tomorrow" must be a date like 2026-03-01.`},

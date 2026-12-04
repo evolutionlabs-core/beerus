@@ -50,7 +50,7 @@ func (b *testBank) take(n int) *testBank {
 }
 
 func newBank(t testing.TB, id, nip, nubanCode string, customers int) *testBank {
-	b := bank.New(ledger.New(banktest.Schema(t), nil), bank.Profile{ID: id, Name: id, NIPCode: nip, NUBANCode: nubanCode, PasswordCost: bcrypt.MinCost}, banktest.Fees(t))
+	b := bank.New(ledger.New(banktest.Schema(t), banktest.Limits(t)), bank.Profile{ID: id, Name: id, NIPCode: nip, NUBANCode: nubanCode, PasswordCost: bcrypt.MinCost}, banktest.Fees(t))
 	chk(t, b.Setup(ctx))
 	chk(t, b.Genesis(ctx, 1000000000000, 200000000000, t0))
 	tb := &testBank{Bank: b}
@@ -169,7 +169,7 @@ type cbn struct {
 
 func newCBN(t testing.TB, banks ...string) *cbn {
 	ctx := context.Background()
-	l := ledger.New(banktest.Schema(t), nil)
+	l := ledger.New(banktest.Schema(t), banktest.Limits(t))
 	_, err := l.OpenAccount(ctx, ledger.Account{Code: "ISSUANCE", Name: "Issuance", Kind: ledger.Asset})
 	chk(t, err)
 	for _, b := range banks {
