@@ -44,6 +44,18 @@ brew install evolutionlabs-core/tap/beerus
 
 Or download it from [Releases](https://github.com/evolutionlabs-core/beerus/releases).
 
+### Upgrade
+
+Stop `beerus up`, then:
+
+```bash
+brew update
+brew upgrade --cask evolutionlabs-core/tap/beerus
+beerus version
+```
+
+Start it again with `beerus up`.
+
 ## Start
 
 Create a Beerus, start it, then print its addresses from a second terminal.
