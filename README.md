@@ -137,6 +137,7 @@ The [wiki](https://github.com/evolutionlabs-core/beerus/wiki) has the full guide
 - [Webhook events](https://github.com/evolutionlabs-core/beerus/wiki/Webhook-events)
 - [Error codes](https://github.com/evolutionlabs-core/beerus/wiki/Error-codes)
 - [Environment variables](https://github.com/evolutionlabs-core/beerus/wiki/Environment-variables)
+- [Troubleshooting](https://github.com/evolutionlabs-core/beerus/wiki/Troubleshooting)
 - [Connect API](api/partner/README.md)
 
 ## See it in an app
