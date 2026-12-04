@@ -283,6 +283,9 @@ func (c *ctl) doKeyed(method, path string, body any, key string) (map[string]any
 	_ = dec.Decode(&out)
 	if resp.StatusCode >= 300 {
 		if e, ok := out["error"].(map[string]any); ok {
+			if e["code"] == "no_answer" {
+				return nil, fmt.Errorf("%s The key is %s.", e["message"], key)
+			}
 			return nil, errors.New(fmt.Sprint(e["message"]))
 		}
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)

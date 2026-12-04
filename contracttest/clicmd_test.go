@@ -120,6 +120,15 @@ func TestBankCLI(t *testing.T) {
 		t.Errorf("fault clear: %q", got)
 	}
 
+	c.ok("fault", "drop-response", "--bank", "bank-a")
+	lost := []string{"transfer", "--from-bank", "bank-a", "--from", a1, "--to", b1, "--to-bank", "bank-b", "--amount", "10", "--idempotency-key", "drop-1"}
+	if got := c.fails(lost...); got != "beerus: Bank A got the request but sent no answer, so it may have gone through. Retry with the same idempotency key to get the result. The key is drop-1." {
+		t.Errorf("transfer with a dropped answer: %q", got)
+	}
+	if got := c.ok(lost...); !regexp.MustCompile(`Session \d+: success at `).MatchString(got) {
+		t.Errorf("retry after a dropped answer: %q", got)
+	}
+
 	if got := c.json("nip", "settle-now"); got["settled_sessions"] == nil || !matches(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d.*`, fmt.Sprint(got["at"])) {
 		t.Errorf("settle-now --json: %v", got)
 	}
@@ -186,7 +195,7 @@ func TestBankCLI(t *testing.T) {
 		{[]string{"customer", "close", adaID, "--bank", "bank-a"}, "beerus: Customer has open accounts: customer " + adaID + " still has 2 open accounts; close them first."},
 		{[]string{"customer", "close", "cus_none", "--bank", "bank-a"}, "beerus: No such customer."},
 		{[]string{"account", "open", "--bank", "bank-a", "--customer", adaID}, "beerus: --customer and --type are required; usage: beerus account open --customer ID --type current|savings [--tier 1|2|3] [options]"},
-		{[]string{"account", "close", a1, "--bank", "bank-a"}, "beerus: Account balance is not zero: account " + a1 + " holds ₦1,989.50; move it out by transfer or cash first."},
+		{[]string{"account", "close", a1, "--bank", "bank-a"}, "beerus: Account balance is not zero: account " + a1 + " holds ₦1,979.50; move it out by transfer or cash first."},
 		{[]string{"account"}, "beerus: usage: beerus account open|close|tier"},
 		{[]string{"account", "tier", a1, "--bank", "bank-a"}, "beerus: --tier is required; usage: beerus account tier <nuban> --tier 1|2|3 [options]"},
 		{[]string{"account", "tier", a1, "--bank", "bank-a", "--tier", "9"}, "beerus: Tier 9 must be 1, 2 or 3."},
