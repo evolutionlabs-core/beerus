@@ -70,13 +70,11 @@ func (s *Stack) suspended(bank string) {
 	s.t.Cleanup(func() {
 		s.ctl("POST", "/banks/"+bank+"/resume", nil)
 		s.waitPhase(bank, core.PhaseActive)
-		waitFor(s.t, waitLimit, "NIBSS to see "+bank+" active", func() bool {
-			for _, d := range s.ctl("GET", "/nip/participants", nil)["data"].([]any) {
-				if p := d.(map[string]any); p["bank_id"] == bank {
-					return p["status"] == nip.StatusActive
-				}
-			}
-			return false
+		b := s.cfg.Bank(bank)
+		unknown := world.NUBAN(b.NUBANCode, 99999)
+		waitFor(s.t, waitLimit, bank+" to answer name enquiries", func() bool {
+			ne := s.ctl("GET", "/nip/name-enquiry?bank_code="+b.NIPCode+"&account_number="+unknown, nil)
+			return ne["response_code"] == nip.NoRecord
 		})
 	})
 }
