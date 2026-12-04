@@ -9,7 +9,7 @@ Beerus is a copy of Nigeria's banking infrastructure in one Go binary: banks, NI
 - **Explicit beats implicit.** No `init()`, no mutable package-level state, no reflection tricks. Pass dependencies in.
 - **Delete, don't keep.** No dead code, no unused parameters, no code kept "for later".
 - **No code comments.** Names carry the meaning. Test code has none either. If a name needs a comment, rename it.
-- **Docs live in `README.md`,** how to contribute in `CONTRIBUTING.md`, and the Connect API reference in `api/partner/README.md`. Short: what you can do and the command. A change to a command updates the README.
+- **Docs live in the [wiki](https://github.com/evolutionlabs-core/beerus/wiki),** how to contribute in `CONTRIBUTING.md`, and the Connect API reference in `api/partner/README.md`. `README.md` only says what Beerus is, how to install and start it, and links to the wiki. Short: what you can do and the command. A change to a command updates the wiki.
 
 ## Packages
 - **One purpose per package,** named with one short lower-case noun: `clock`, `charges`, `nibss`. Never `util`, `common` or `helpers`.

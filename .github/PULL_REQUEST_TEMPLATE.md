@@ -24,5 +24,5 @@ Closes #
 - [ ] Linked to an issue
 - [ ] `go vet ./...` and `gofmt -l .` are clean
 - [ ] `go test -short -count=1 ./...` passes
-- [ ] README updated if a command changed
+- [ ] Wiki change listed if a command changed
 - [ ] CSS rebuilt if a template or class changed
