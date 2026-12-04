@@ -158,9 +158,16 @@ func printInfo(c *config.Config) error {
 			fmt.Fprintf(w, "  open banking\t%s\t(used by Connect)\n", b.APIURL())
 			fmt.Fprintf(w, "  business API\t%s\t(beerus business add)\n", b.BusinessURL())
 		}
+		key, err := config.BankWebhookPublicKey(c.Dir, b.ID)
+		if err != nil {
+			return err
+		}
+		if key != "" {
+			fmt.Fprintf(w, "  business webhook key\t%s\t\n", key)
+		}
 	}
 	fmt.Fprintf(w, "Control API\t%s\t(Bearer token in %s)\n", c.ControlURL(), c.Path("control-token"))
-	fmt.Fprintf(w, "Webhook public key\t%s\n", k.PublicWH())
+	fmt.Fprintf(w, "Connect webhook key\t%s\n", k.PublicWH())
 	if err := w.Flush(); err != nil {
 		return err
 	}

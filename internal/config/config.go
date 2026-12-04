@@ -395,6 +395,17 @@ func SigningKeyAt(dir string) (SigningKey, error) {
 	return k, nil
 }
 
+func BankWebhookPublicKey(dir, bankID string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(BankDir(dir, bankID), "webhook", "public.key"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the webhook key of %s: %w", bankID, err)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
 func ReadSecret(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

@@ -135,6 +135,11 @@ func TestBankCLI(t *testing.T) {
 	if got := c.ok("nip", "settle-now"); !matches(`No sessions to settle at `+watTime()+`\.\n`, got) {
 		t.Errorf("settle-now again: %q", got)
 	}
+	hooks := c.ok("business", "webhooks", "--bank", "bank-a")
+	key := regexp.MustCompile(`Signing key: (whpk_\S+)`).FindStringSubmatch(hooks)
+	if info := c.ok("info"); key == nil || !regexp.MustCompile(`\n  business webhook key +`+regexp.QuoteMeta(key[1])+` *\n`).MatchString(info) || !regexp.MustCompile(`\nConnect webhook key +whpk_`).MatchString(info) {
+		t.Errorf("info: %q, webhooks: %q", info, hooks)
+	}
 	if got := c.ok("nip", "participants"); !matches(`BANK +CODE +NAME +STATUS\nbank-a +000001 +Bank A +active\nbank-b +000002 +Bank B +active\n`, got) {
 		t.Errorf("nip participants: %q", got)
 	}
