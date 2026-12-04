@@ -94,6 +94,7 @@ func (e *DailyLimitError) Message() string {
 
 func (b *Bank) CashRefusal(ctx context.Context, account string, amount int64, err error) error {
 	var limit *ledger.DailyLimitError
+	var capErr *ledger.BalanceCapError
 	switch {
 	case errors.Is(err, ledger.ErrInsufficientFunds):
 		bal, berr := b.L.Balance(ctx, CustomerAccount(account))
@@ -103,6 +104,8 @@ func (b *Bank) CashRefusal(ctx context.Context, account string, amount int64, er
 		return &InsufficientFundsError{Account: account, Balance: bal, Amount: amount}
 	case errors.As(err, &limit):
 		return &DailyLimitError{Account: account, Limit: limit.Limit, Used: limit.Used, Amount: amount}
+	case errors.As(err, &capErr):
+		return &BalanceCapError{Account: account, Cap: capErr.Cap, Balance: capErr.Balance, Amount: amount}
 	}
 	return err
 }

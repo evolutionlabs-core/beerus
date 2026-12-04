@@ -11,13 +11,19 @@ type AccountJSON struct {
 	Type     string `json:"type"`
 	Status   string `json:"status"`
 	Currency string `json:"currency"`
+	Tier     int    `json:"tier"`
 	Balance  int64  `json:"balance_minor"`
 }
 
 type AccountRequest struct {
 	Customer string `json:"customer"`
 	Type     string `json:"type"`
+	Tier     *int   `json:"tier,omitempty"`
 	Key      string `json:"-"`
+}
+
+type TierRequest struct {
+	Tier int `json:"tier"`
 }
 
 type CustomerRequest struct {

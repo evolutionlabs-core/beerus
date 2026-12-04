@@ -37,6 +37,7 @@ var (
 	ErrAccountFrozen     = errors.New("ledger: account is frozen")
 	ErrPostNoDebit       = errors.New("ledger: account is post-no-debit")
 	ErrDailyLimit        = errors.New("ledger: daily limit exceeded")
+	ErrBalanceCap        = errors.New("ledger: balance cap exceeded")
 	ErrIdempotency       = errors.New("ledger: idempotency key reused with a different entry")
 	ErrAlreadyReversed   = errors.New("ledger: entry already reversed")
 	ErrInvalid           = errors.New("ledger: invalid entry")
@@ -105,9 +106,12 @@ type Posted struct {
 	Balances map[string]int64
 }
 
-type Limits map[int]int64
+type TierLimit struct {
+	DailyOutflow int64
+	MaxBalance   int64
+}
 
-var DefaultLimits = Limits{1: 5000000, 2: 20000000, 3: 500000000}
+type Limits map[int]TierLimit
 
 type Ledger struct {
 	pool   *pgxpool.Pool
@@ -134,9 +138,6 @@ func migrate(ctx context.Context, db *sql.DB) (int, error) {
 }
 
 func New(pool *pgxpool.Pool, limits Limits) *Ledger {
-	if limits == nil {
-		limits = DefaultLimits
-	}
 	return &Ledger{pool: pool, limits: limits}
 }
 
@@ -494,6 +495,9 @@ func (l *Ledger) postIn(ctx context.Context, tx pgx.Tx, e Entry, hash string) (P
 		if d < 0 && next < -a.OverdraftLimit && !e.AllowOverdraft && e.reverses == 0 {
 			return Posted{}, ErrInsufficientFunds
 		}
+		if limit := l.limits[a.KYCTier]; d > 0 && e.reverses == 0 && limit.MaxBalance > 0 && next > limit.MaxBalance {
+			return Posted{}, &BalanceCapError{Cap: limit.MaxBalance, Balance: a.ledger}
+		}
 	}
 	var limitedAccount *int64
 	if e.LimitedAmount > 0 {
@@ -517,8 +521,8 @@ func (l *Ledger) postIn(ctx context.Context, tx pgx.Tx, e Entry, hash string) (P
 			if err != nil {
 				return Posted{}, err
 			}
-			if limit, ok := l.limits[tier]; ok && total > limit {
-				return Posted{}, &DailyLimitError{Limit: limit, Used: spent}
+			if limit, ok := l.limits[tier]; ok && total > limit.DailyOutflow {
+				return Posted{}, &DailyLimitError{Limit: limit.DailyOutflow, Used: spent}
 			}
 		}
 	}
@@ -669,6 +673,19 @@ func (e *DailyLimitError) Error() string {
 
 func (e *DailyLimitError) Is(target error) bool {
 	return target == ErrDailyLimit
+}
+
+type BalanceCapError struct {
+	Cap     int64
+	Balance int64
+}
+
+func (e *BalanceCapError) Error() string {
+	return ErrBalanceCap.Error()
+}
+
+func (e *BalanceCapError) Is(target error) bool {
+	return target == ErrBalanceCap
 }
 
 type Event struct {

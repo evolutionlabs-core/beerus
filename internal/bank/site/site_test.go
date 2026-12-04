@@ -67,7 +67,7 @@ func (f fakeHost) Books() (*bank.Bank, error) {
 
 func newBooks(t *testing.T) *bank.Bank {
 	t.Helper()
-	books := bank.New(ledger.New(banktest.Schema(t), nil), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014"}, banktest.Fees(t))
+	books := bank.New(ledger.New(banktest.Schema(t), banktest.Limits(t)), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014"}, banktest.Fees(t))
 	chk(t, books.Setup(context.Background()))
 	return books
 }

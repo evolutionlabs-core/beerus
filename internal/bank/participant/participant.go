@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evolutionlabs-core/beerus/internal/bank/consent"
+	"github.com/evolutionlabs-core/beerus/internal/bank/ledger"
 	"github.com/evolutionlabs-core/beerus/internal/bank/server"
 	"github.com/evolutionlabs-core/beerus/internal/bank/store"
 	"github.com/evolutionlabs-core/beerus/internal/charges"
@@ -43,6 +44,7 @@ type Participant struct {
 	dir    string
 	cfg    *config.Config
 	fees   *charges.Schedule
+	limits ledger.Limits
 	log    *slog.Logger
 	clock  *clock.Clock
 	link   control.Link
@@ -81,7 +83,7 @@ func New(ctx context.Context, dir string, o Options) (*Participant, error) {
 		return nil, fmt.Errorf("webhook signing key: %w", err)
 	}
 	b := cfg.Banks[0]
-	p := &Participant{id: b.ID, dir: dir, cfg: cfg, fees: charges.New(pack.Fees), log: o.Logger, clock: clock.New(), link: control.NewLink(token, o.Bind)}
+	p := &Participant{id: b.ID, dir: dir, cfg: cfg, fees: charges.New(pack.Fees), limits: ledger.NewLimits(pack.KYCTiers), log: o.Logger, clock: clock.New(), link: control.NewLink(token, o.Bind)}
 	if p.log == nil {
 		p.log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}

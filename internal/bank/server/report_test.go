@@ -104,7 +104,7 @@ func report(key string, outward, inward int64) SettlementReport {
 
 func reportBank(t *testing.T) *bank.Bank {
 	t.Helper()
-	b := bank.New(ledger.New(banktest.Schema(t), nil), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "999001", NUBANCode: "901"}, banktest.Fees(t))
+	b := bank.New(ledger.New(banktest.Schema(t), banktest.Limits(t)), bank.Profile{ID: "bank-a", Name: "Bank A", NIPCode: "999001", NUBANCode: "901"}, banktest.Fees(t))
 	chk(t, b.Setup(t.Context()))
 	return b
 }

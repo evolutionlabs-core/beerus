@@ -80,7 +80,7 @@ func TestSoloSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := a.books.OpenAccount(s.ctx, "acc-ada-2", holder.ID, bank.ProductCurrent, time.Now())
+	second, err := a.books.OpenAccount(s.ctx, "acc-ada-2", holder.ID, bank.ProductCurrent, bank.DefaultKYCTier, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

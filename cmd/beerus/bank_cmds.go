@@ -226,6 +226,7 @@ func cmdAccount(args []string) error {
 	case "open":
 		cust := f.fs.String("customer", "", "customer `ID`")
 		typ := f.fs.String("type", "", "account type: current or savings")
+		tier := f.fs.Int("tier", bank.DefaultKYCTier, "KYC tier: 1, 2 or 3")
 		if _, err := f.parse("account open", args, 1); err != nil {
 			return err
 		}
@@ -236,7 +237,7 @@ func cmdAccount(args []string) error {
 		if err != nil {
 			return err
 		}
-		out, err := c.do("POST", bankPath(id, "accounts"), map[string]string{"customer": *cust, "type": *typ})
+		out, err := c.do("POST", bankPath(id, "accounts"), map[string]any{"customer": *cust, "type": *typ, "tier": *tier})
 		if err != nil {
 			return err
 		}
@@ -245,7 +246,32 @@ func cmdAccount(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Opened %s account %s for %s (%s) at %s. Balance %s.\n", a.Type, a.NUBAN, a.Name, a.Customer, id, money.FormatNaira(a.Balance))
+			fmt.Printf("Opened tier %d %s account %s for %s (%s) at %s. Balance %s.\n", a.Tier, a.Type, a.NUBAN, a.Name, a.Customer, id, money.FormatNaira(a.Balance))
+			return nil
+		})
+	case "tier":
+		tier := f.fs.Int("tier", 0, "new KYC tier: 1, 2 or 3")
+		pos, err := f.parse("account tier", args, 2)
+		if err != nil {
+			return err
+		}
+		if *tier == 0 {
+			return fmt.Errorf("--tier is required; %w", usageError("account tier"))
+		}
+		id, c, err := f.dial()
+		if err != nil {
+			return err
+		}
+		out, err := c.do("POST", bankPath(id, "accounts", pos[1], "tier"), map[string]int{"tier": *tier})
+		if err != nil {
+			return err
+		}
+		return f.show(out, func() error {
+			a, err := decodeMap[control.AccountJSON](out)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Account %s at %s is now tier %d. Balance %s.\n", a.NUBAN, id, a.Tier, money.FormatNaira(a.Balance))
 			return nil
 		})
 	case "close":
@@ -351,9 +377,9 @@ func printAccounts(out map[string]any) error {
 		return nil
 	}
 	w := newTable()
-	fmt.Fprintln(w, "NUBAN\tOWNER\tCUSTOMER\tTYPE\tSTATUS\tBALANCE")
+	fmt.Fprintln(w, "NUBAN\tOWNER\tCUSTOMER\tTYPE\tTIER\tSTATUS\tBALANCE")
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", r.NUBAN, r.Name, r.Customer, r.Type, r.Status, money.FormatNaira(r.Balance))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n", r.NUBAN, r.Name, r.Customer, r.Type, r.Tier, r.Status, money.FormatNaira(r.Balance))
 	}
 	if err := w.Flush(); err != nil {
 		return fmt.Errorf("print accounts: %w", err)

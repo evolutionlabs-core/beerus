@@ -167,7 +167,7 @@ func accountJSON(ctx context.Context, b *bank.Bank, acc ledger.Account) (control
 	if err != nil {
 		return control.AccountJSON{}, fmt.Errorf("read balance of %s: %w", acc.NUBAN, err)
 	}
-	return control.AccountJSON{NUBAN: acc.NUBAN, Name: acc.Name, Customer: acc.Owner, Type: acc.Product, Status: acc.Status, Currency: acc.Currency, Balance: bal}, nil
+	return control.AccountJSON{NUBAN: acc.NUBAN, Name: acc.Name, Customer: acc.Owner, Type: acc.Product, Status: acc.Status, Currency: acc.Currency, Tier: acc.KYCTier, Balance: bal}, nil
 }
 
 func (s *Banking) OpenAccount(ctx context.Context, bankID string, req control.AccountRequest) (control.AccountJSON, error) {
@@ -175,8 +175,12 @@ func (s *Banking) OpenAccount(ctx context.Context, bankID string, req control.Ac
 	if err != nil {
 		return control.AccountJSON{}, err
 	}
+	tier := bank.DefaultKYCTier
+	if req.Tier != nil {
+		tier = *req.Tier
+	}
 	b := bk.Bank
-	acc, err := b.OpenAccount(ctx, writeKey(req.Key, "acc"), req.Customer, req.Type, s.Clock.Now())
+	acc, err := b.OpenAccount(ctx, writeKey(req.Key, "acc"), req.Customer, req.Type, tier, s.Clock.Now())
 	if err != nil {
 		return control.AccountJSON{}, err
 	}
@@ -189,6 +193,22 @@ func (s *Banking) CloseAccount(ctx context.Context, bankID, nuban string) error 
 		return err
 	}
 	return bk.Bank.CloseAccount(ctx, nuban, s.Clock.Now())
+}
+
+func (s *Banking) ChangeTier(ctx context.Context, bankID, nuban string, tier int) (control.AccountJSON, error) {
+	bk, err := s.activeBook(bankID)
+	if err != nil {
+		return control.AccountJSON{}, err
+	}
+	b := bk.Bank
+	if err := b.ChangeTier(ctx, nuban, tier); err != nil {
+		return control.AccountJSON{}, err
+	}
+	acc, err := b.L.Account(ctx, bank.CustomerAccount(nuban))
+	if err != nil {
+		return control.AccountJSON{}, fmt.Errorf("read account %s: %w", nuban, err)
+	}
+	return accountJSON(ctx, b, acc)
 }
 
 func (s *Banking) Accounts(ctx context.Context, bankID, customer string, limit int, cursor string) ([]control.AccountJSON, string, error) {
@@ -291,6 +311,8 @@ func WriteBankingError(w http.ResponseWriter, r *http.Request, log *slog.Logger,
 	var fe *bank.InsufficientFundsError
 	var pe *bank.PayoutTooLargeError
 	var de *bank.DailyLimitError
+	var tbe *bank.TierBalanceError
+	var bce *bank.BalanceCapError
 	var ue *control.UnavailableError
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -349,6 +371,12 @@ func WriteBankingError(w http.ResponseWriter, r *http.Request, log *slog.Logger,
 		web.WriteError(w, r, http.StatusUnprocessableEntity, "insufficient_funds", fe.Message())
 	case errors.As(err, &de):
 		web.WriteError(w, r, http.StatusUnprocessableEntity, "daily_limit", de.Message())
+	case errors.As(err, &tbe):
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "balance_cap", tbe.Message())
+	case errors.As(err, &bce):
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "balance_cap", bce.Message())
+	case errors.Is(err, ledger.ErrBalanceCap):
+		web.WriteError(w, r, http.StatusUnprocessableEntity, "balance_cap", "The account would hold more than its tier allows.")
 	case errors.Is(err, ledger.ErrInsufficientFunds):
 		web.WriteError(w, r, http.StatusUnprocessableEntity, "insufficient_funds", "The account does not have enough money.")
 	case errors.Is(err, ledger.ErrDailyLimit):
@@ -443,7 +471,7 @@ func (s *Banking) HandleOpenAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	var req control.AccountRequest
 	if err := web.DecodeBody(r, &req); err != nil {
-		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"customer":"cus_...","type":"current"}.`)
+		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"customer":"cus_...","type":"current","tier":1}.`)
 		return
 	}
 	req.Key = key
@@ -462,6 +490,20 @@ func (s *Banking) HandleCloseAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.WriteJSON(w, http.StatusOK, map[string]string{"nuban": nuban, "status": "closed"})
+}
+
+func (s *Banking) HandleChangeTier(w http.ResponseWriter, r *http.Request) {
+	var req control.TierRequest
+	if err := web.DecodeBody(r, &req); err != nil {
+		web.WriteError(w, r, http.StatusBadRequest, "invalid_request", `Send {"tier":2}.`)
+		return
+	}
+	acc, err := s.ChangeTier(r.Context(), s.bankIDOf(r), r.PathValue("nuban"), req.Tier)
+	if err != nil {
+		s.Error(w, r, err)
+		return
+	}
+	web.WriteJSON(w, http.StatusOK, acc)
 }
 
 func (s *Banking) HandleStatement(w http.ResponseWriter, r *http.Request) {

@@ -83,6 +83,8 @@ func PostingError(nuban string, err error) error {
 		return control.Refused(http.StatusUnprocessableEntity, nip.Restricted, "account_restricted", fmt.Errorf("account %s cannot be debited: %w", nuban, err))
 	case errors.Is(err, ledger.ErrDailyLimit):
 		return control.Refused(http.StatusUnprocessableEntity, nip.OverCap, "daily_limit", fmt.Errorf("account %s has reached its daily limit", nuban))
+	case errors.Is(err, ledger.ErrBalanceCap):
+		return control.Refused(http.StatusUnprocessableEntity, nip.OverCap, "balance_cap", errors.New("the receiving account would hold more than its tier allows, so nothing was debited"))
 	case errors.Is(err, ledger.ErrOverflow):
 		return control.Refused(http.StatusUnprocessableEntity, nip.SystemError, "invalid_amount", errors.New(overflowMessage()))
 	case errors.Is(err, ledger.ErrIdempotency):

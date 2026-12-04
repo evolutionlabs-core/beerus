@@ -156,7 +156,7 @@ func (s *solo) seed(b *config.Bank) *soloBank {
 	}
 	t.Cleanup(func() { _ = st.Drop(ctx) })
 	now := clock.New().Now()
-	books := bank.New(ledger.New(st.Pool, nil), bank.Profile{ID: b.ID, Name: b.Name, NIPCode: b.NIPCode, NUBANCode: b.NUBANCode}, banktest.Fees(t))
+	books := bank.New(ledger.New(st.Pool, banktest.Limits(t)), bank.Profile{ID: b.ID, Name: b.Name, NIPCode: b.NIPCode, NUBANCode: b.NUBANCode}, banktest.Fees(t))
 	if err := books.Setup(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func (s *solo) seed(b *config.Bank) *soloBank {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account, err := books.OpenAccount(ctx, "acc-ada", customer.ID, bank.ProductCurrent, now)
+	account, err := books.OpenAccount(ctx, "acc-ada", customer.ID, bank.ProductCurrent, bank.MaxKYCTier, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestSoloBank(t *testing.T) {
 
 		nuban := a.nuban
 		account := func(status string, balance int64) string {
-			return fmt.Sprintf(`{"nuban":%q,"name":"ADA OBI","customer":%q,"type":"current","status":%q,"currency":"NGN","balance_minor":%d}`, nuban, a.owner, status, balance)
+			return fmt.Sprintf(`{"nuban":%q,"name":"ADA OBI","customer":%q,"type":"current","status":%q,"currency":"NGN","tier":3,"balance_minor":%d}`, nuban, a.owner, status, balance)
 		}
 		payout := func(amount int64) string {
 			return fmt.Sprintf(`{"account_number":%q,"amount_minor":%d}`, nuban, amount)
@@ -455,6 +455,9 @@ func TestSoloBank(t *testing.T) {
 			admin("a BVN nobody has", "GET", "/v1/customers?bvn=22900000000", "", "", 200, false, `{"data":[]}`),
 			admin("payout while active", "POST", "/v1/closure-payouts", payout(paid), "pay-1", 409, false, notClosing),
 			admin("freeze while active", "POST", "/v1/accounts/"+nuban+"/freeze", "", "freeze-1", 409, false, notClosing),
+			admin("a tier below the balance", "POST", "/v1/accounts/"+nuban+"/tier", `{"tier":1}`, "tier-1", 422, false, soloErr("balance_cap", fmt.Sprintf("Account %s holds ₦525,000.00 and tier 1 allows ₦300,000.00; withdraw ₦225,000.00 first or choose a higher tier.", nuban))),
+			admin("a tier that does not exist", "POST", "/v1/accounts/"+nuban+"/tier", `{"tier":4}`, "tier-4", 422, false, soloErr("invalid_request", "Tier 4 must be 1, 2 or 3.")),
+			admin("the same tier", "POST", "/v1/accounts/"+nuban+"/tier", `{"tier":3}`, "tier-3", 200, false, account("active", balance)),
 		})
 		if status, _, got := s.call(s.plain, http.MethodPut, a.site+"/v1/phase", a.token, `{"phase":"closing","reason":"Licence revoked.","generation":1,"world_id":"wld_solo"}`, nil); status != http.StatusOK {
 			t.Fatalf("start closing: %d %s", status, got)

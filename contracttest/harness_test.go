@@ -847,7 +847,7 @@ func (s *Stack) join(id, bank string) persona {
 
 func (s *Stack) openAccount(p persona, typ string) string {
 	s.t.Helper()
-	acc := s.ctl("POST", "/banks/"+p.Bank+"/accounts", map[string]string{"customer": p.Customer, "type": typ})
+	acc := s.ctl("POST", "/banks/"+p.Bank+"/accounts", map[string]any{"customer": p.Customer, "type": typ, "tier": 3})
 	nuban := fmt.Sprint(acc["nuban"])
 	p = s.people[s.key(p.ID, p.Bank)]
 	p.Accounts = append(p.Accounts, nuban)

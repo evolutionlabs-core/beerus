@@ -46,7 +46,7 @@ func mustCustomer(t testing.TB, b *bank.Bank, key, name string) bank.Customer {
 
 func mustAccount(t testing.TB, b *bank.Bank, key, customer string) ledger.Account {
 	t.Helper()
-	a, err := b.OpenAccount(ctx, key, customer, bank.ProductCurrent, t0)
+	a, err := b.OpenAccount(ctx, key, customer, bank.ProductCurrent, bank.MaxKYCTier, t0)
 	chk(t, err)
 	return a
 }
@@ -87,7 +87,7 @@ func lifecycle(t *testing.T, a *testBank) {
 	}
 	chk(t, a.CloseCustomer(ctx, ca.ID, t0.Add(5*time.Hour)))
 	chk(t, a.CloseCustomer(ctx, ca.ID, t0.Add(6*time.Hour)))
-	_, err = a.OpenAccount(ctx, k+"open3", ca.ID, bank.ProductSavings, t0.Add(6*time.Hour))
+	_, err = a.OpenAccount(ctx, k+"open3", ca.ID, bank.ProductSavings, bank.DefaultKYCTier, t0.Add(6*time.Hour))
 	wantErr(t, err, bank.ErrCustomerClosed, "bank: customer is closed: "+ca.ID)
 	cs, _, err := a.Customers(ctx, bank.MaxPage, "")
 	i := slices.IndexFunc(cs, func(c bank.Customer) bool { return c.ID == ca.ID })
@@ -133,7 +133,7 @@ func neverReused(t *testing.T, a *testBank) {
 	}
 	_, err = a.L.Pool().Exec(ctx, `SELECT setval('nuban_serial', $1)`, bank.MaxNUBANSerial)
 	chk(t, err)
-	_, err = a.OpenAccount(ctx, k+"last", c2.ID, bank.ProductCurrent, t0)
+	_, err = a.OpenAccount(ctx, k+"last", c2.ID, bank.ProductCurrent, bank.DefaultKYCTier, t0)
 	wantErr(t, err, bank.ErrNUBANsUsed, "bank: no NUBANs left: all 999999999 serials are used")
 }
 
@@ -146,7 +146,7 @@ func idempotentOpen(t *testing.T, a *testBank) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			acct, err := a.OpenAccount(ctx, k+"race", c.ID, bank.ProductSavings, t0)
+			acct, err := a.OpenAccount(ctx, k+"race", c.ID, bank.ProductSavings, bank.DefaultKYCTier, t0)
 			got[i], errs[i] = acct.NUBAN, err
 		}()
 	}
@@ -160,11 +160,11 @@ func idempotentOpen(t *testing.T, a *testBank) {
 	if err != nil || len(accts) != 1 {
 		t.Fatalf("accounts %+v %v", accts, err)
 	}
-	_, err = a.OpenAccount(ctx, k+"race", c.ID, bank.ProductCurrent, t0)
+	_, err = a.OpenAccount(ctx, k+"race", c.ID, bank.ProductCurrent, bank.DefaultKYCTier, t0)
 	wantErr(t, err, ledger.ErrIdempotency, "open account "+got[0]+": ledger: idempotency key reused with a different entry")
-	_, err = a.OpenAccount(ctx, k+"bad", c.ID, "fixed", t0)
+	_, err = a.OpenAccount(ctx, k+"bad", c.ID, "fixed", bank.DefaultKYCTier, t0)
 	wantErr(t, err, ledger.ErrInvalid, `ledger: invalid entry: account type "fixed" must be current or savings`)
-	_, err = a.OpenAccount(ctx, k+"nobody", "cus_nobody", bank.ProductCurrent, t0)
+	_, err = a.OpenAccount(ctx, k+"nobody", "cus_nobody", bank.ProductCurrent, bank.DefaultKYCTier, t0)
 	wantErr(t, err, bank.ErrUnknownCustomer, "bank: unknown customer: cus_nobody")
 }
 
