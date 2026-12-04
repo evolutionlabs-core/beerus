@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/evolutionlabs-core/beerus/internal/control"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 const (
 	forwardTimeout = 10 * time.Second
 	bankAPIPrefix  = "/v1/"
+	bankSilent     = "%s got the request but sent no answer, so it may have gone through. Retry with the same idempotency key to get the result."
 )
 
 type badAnswerError struct {
@@ -84,6 +86,11 @@ func (a *App) forwardToBank(w http.ResponseWriter, r *http.Request, sync bool) {
 			web.WriteError(w, r, http.StatusBadGateway, "bad_gateway", fmt.Sprintf("%s sent an answer that could not be used: %v.", b.Name, bad.err))
 			return
 		}
+		if write && reached(err) {
+			a.log.Warn("bank answer lost", "bank", id, "err", err)
+			web.WriteError(w, r, http.StatusGatewayTimeout, "no_answer", fmt.Sprintf(bankSilent, b.Name))
+			return
+		}
 		a.log.Warn("bank not reachable", "bank", id, "err", err)
 		web.WriteError(w, r, http.StatusServiceUnavailable, "unavailable", fmt.Sprintf(bankAway, b.Name))
 		return
@@ -100,6 +107,11 @@ func (a *App) forwardToBank(w http.ResponseWriter, r *http.Request, sync bool) {
 	if sync && status < http.StatusMultipleChoices {
 		a.SyncAll(r.Context())
 	}
+}
+
+func reached(err error) bool {
+	var op *net.OpError
+	return !errors.As(err, &op) || op.Op != "dial"
 }
 
 func (a *App) callBank(ctx context.Context, b *config.Bank, r *http.Request, key string, body []byte) (int, http.Header, []byte, error) {
