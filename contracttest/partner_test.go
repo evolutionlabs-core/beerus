@@ -119,12 +119,16 @@ func TestPartnerAPI(t *testing.T) {
 
 	s.run("exchange errors", func(s *Stack) {
 		res := s.completeLink(s.linkURL("w", ""), "bank-a", "tunde", nil)
-		exchange := func(token string) Resp {
-			return s.call("POST", "/v1/public_token/exchange", map[string]any{"public_token": token})
+		exchange := func(token string, opts ...callOpt) Resp {
+			return s.call("POST", "/v1/public_token/exchange", map[string]any{"public_token": token}, opts...)
 		}
-		ok := s.must(exchange(res.PublicToken), 200)
+		key := randomKey()
+		ok := s.must(exchange(res.PublicToken, withKey(key)), 200)
 		if !strings.HasPrefix(fmt.Sprint(ok.JSON["access_token"]), "access-") || !strings.HasPrefix(fmt.Sprint(ok.JSON["connection_id"]), "con_") {
 			t.Fatalf("exchange body: %s", ok.Body)
+		}
+		if r := exchange(res.PublicToken, withKey(key)); r.Status != 409 || r.Code() != "conflict" || !strings.Contains(string(r.Body), "This public_token was already used.") {
+			t.Errorf("replayed exchange: %d %s, want 409 conflict", r.Status, r.Body)
 		}
 		for _, c := range []struct {
 			name, token, message string
