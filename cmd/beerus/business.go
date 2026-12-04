@@ -161,7 +161,7 @@ func printBusinessKey(bankID, key string) error {
 	}
 	w := newTable()
 	fmt.Fprintf(w, "Key\t%s\t(shown once)\n", key)
-	fmt.Fprintf(w, "Business API\t%s/business/v1\n", b.APIURL())
+	fmt.Fprintf(w, "Business API\t%s\n", b.BusinessURL())
 	return w.Flush()
 }
 

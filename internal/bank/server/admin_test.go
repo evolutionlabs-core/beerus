@@ -86,7 +86,7 @@ func (a *adminBank) open(customer, key string, deposit int64) string {
 }
 
 func (a *adminBank) restart(phase string) {
-	a.srv = New(Config{Bank: config.Bank{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014"}, Books: a.books, Fees: banktest.Fees(a.t), Link: control.Link{Token: adminToken}, Log: slog.New(slog.NewTextHandler(a.logs, nil)), Clock: clock.New(), Phase: phase})
+	a.srv = New(Config{Bank: config.Bank{ID: "bank-a", Name: "Bank A", NIPCode: "000014", NUBANCode: "014", APIPort: 7455}, Books: a.books, Fees: banktest.Fees(a.t), Link: control.Link{Token: adminToken}, Log: slog.New(slog.NewTextHandler(a.logs, nil)), Clock: clock.New(), Phase: phase})
 }
 
 func (a *adminBank) phase(phase string) {

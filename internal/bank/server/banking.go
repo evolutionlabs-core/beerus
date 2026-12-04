@@ -24,11 +24,12 @@ import (
 )
 
 type Book struct {
-	Name  string
-	Phase string
-	Bank  *bank.Bank
-	Enrol func(ctx context.Context, name, phone string, dob clock.Date) (string, string, error)
-	Send  *Sender
+	Name        string
+	Phase       string
+	BusinessURL string
+	Bank        *bank.Bank
+	Enrol       func(ctx context.Context, name, phone string, dob clock.Date) (string, string, error)
+	Send        *Sender
 }
 
 type Source interface {

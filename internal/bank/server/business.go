@@ -12,7 +12,8 @@ import (
 
 type AddedBusiness struct {
 	bank.Business
-	Key string `json:"key"`
+	Key    string `json:"key"`
+	APIURL string `json:"api_url"`
 }
 
 type businessRequest struct {
@@ -33,7 +34,7 @@ func (s *Banking) AddBusiness(ctx context.Context, bankID, key, name, webhookURL
 	if err != nil {
 		return AddedBusiness{}, err
 	}
-	return AddedBusiness{Business: bz, Key: secret}, nil
+	return AddedBusiness{Business: bz, Key: secret, APIURL: bk.BusinessURL}, nil
 }
 
 func (s *Banking) RekeyBusiness(ctx context.Context, bankID, id string) (string, error) {
