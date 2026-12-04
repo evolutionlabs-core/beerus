@@ -135,7 +135,21 @@ func TestBankCLI(t *testing.T) {
 	if got := c.ok("nip", "settle-now"); !matches(`No sessions to settle at `+watTime()+`\.\n`, got) {
 		t.Errorf("settle-now again: %q", got)
 	}
-	for _, args := range [][]string{{"accounts", "--bank", "bank-a"}, {"fault", "list"}, {"nip", "status", sid}, {"customers", "--bank", "bank-a"}} {
+	if got := c.ok("nip", "participants"); !matches(`BANK +CODE +NAME +STATUS\nbank-a +000001 +Bank A +active\nbank-b +000002 +Bank B +active\n`, got) {
+		t.Errorf("nip participants: %q", got)
+	}
+	if got := c.ok("nip", "positions"); !matches(`BANK +CODE +POSITION +OPEN IN +OPEN OUT +HEADROOM +SETTLES\nbank-a +000001 +₦0\.00 +₦0\.00 +₦0\.00 +₦5,000,000,000\.00 +`+watTime()+`\nbank-b +000002 .* `+watTime()+`\n`, got) {
+		t.Errorf("nip positions: %q", got)
+	}
+	c.ok("fault", "settlement-delay", "--bank", "bank-b", "--for", "2h")
+	if got := c.ok("nip", "positions"); !matches(`(?s).*\nbank-b +000002 .* held until `+watTime()+`\n`, got) {
+		t.Errorf("nip positions held: %q", got)
+	}
+	if got := c.ok("nip", "settlement"); !matches(`Balanced: 1 session posted\.\n\nBANK +TRANSFERS +STATE\nbank-b +0 +held until `+watTime()+`\n`, got) {
+		t.Errorf("nip settlement: %q", got)
+	}
+	c.ok("fault", "clear")
+	for _, args := range [][]string{{"accounts", "--bank", "bank-a"}, {"fault", "list"}, {"nip", "status", sid}, {"customers", "--bank", "bank-a"}, {"nip", "participants"}, {"nip", "positions"}} {
 		if out := c.json(args...); out["data"] == nil && out["session_id"] == nil {
 			t.Errorf("beerus %v --json: %v", args, out)
 		}
