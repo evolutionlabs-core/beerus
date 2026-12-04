@@ -48,7 +48,7 @@ BEERUS_DIR=.beerus-dev ./beerus up
 1. Fork the repo and branch from `main`.
 2. Read [CLAUDE.md](CLAUDE.md). It holds the code rules, and a review bot checks every PR against them.
 3. Add or update tests for your change.
-4. If you change a command, update [README.md](README.md).
+4. If you change a command, say so in the PR body so the [wiki](https://github.com/evolutionlabs-core/beerus/wiki) can be updated.
 5. If you change a template or CSS class, rebuild the CSS and commit the result:
 
    ```bash
