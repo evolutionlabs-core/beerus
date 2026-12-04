@@ -56,21 +56,52 @@ beerus info
 
 ## Try it
 
-Two banks, one customer each, and a transfer between them. Run these in a second terminal while `beerus up` is running. Each command prints the IDs and account numbers to use in the next one.
+Two banks, one customer each, and a transfer between them. Run these in a second terminal while `beerus up` is running.
+
+**1. Create two banks**
 
 ```bash
 beerus bank create --name "Bank A"
 beerus bank create --name "Bank B" --type digital
-beerus customer create --bank bank-a --name "Ada Obi" --phone 08031234567 --dob 1990-05-14
-beerus customer create --bank bank-b --name "Tunde Bello" --phone 08039876543 --dob 1988-11-02
-beerus account open --bank bank-a --customer ADA_ID --type savings
-beerus account open --bank bank-b --customer TUNDE_ID --type current
-beerus deposit ADA_NUBAN --bank bank-a --amount 50000
-beerus transfer --from ADA_NUBAN --from-bank bank-a --to TUNDE_NUBAN --to-bank bank-b --amount 10000 --narration "Rent"
-beerus statement TUNDE_NUBAN --bank bank-b
 ```
 
-The [wiki](https://github.com/evolutionlabs-core/beerus/wiki/Your-first-transfer) walks through the same steps with their output.
+**2. Create a customer at each bank**
+
+Each command prints the customer's ID. Use it in the next step.
+
+```bash
+beerus customer create --bank bank-a --name "Ada Obi" --phone 08031234567 --dob 1990-05-14
+beerus customer create --bank bank-b --name "Tunde Bello" --phone 08039876543 --dob 1988-11-02
+```
+
+**3. Open an account for each customer**
+
+Each command prints the 10-digit account number.
+
+```bash
+beerus account open --bank bank-a --customer ADA_ID --type savings
+beerus account open --bank bank-b --customer TUNDE_ID --type current
+```
+
+**4. Put ₦50,000 in Ada's account**
+
+```bash
+beerus deposit ADA_ACCOUNT --bank bank-a --amount 50000
+```
+
+**5. Send ₦10,000 from Ada to Tunde**
+
+```bash
+beerus transfer --from ADA_ACCOUNT --from-bank bank-a --to TUNDE_ACCOUNT --to-bank bank-b --amount 10000 --narration "Rent"
+```
+
+**6. See the money arrive in Tunde's statement**
+
+```bash
+beerus statement TUNDE_ACCOUNT --bank bank-b
+```
+
+[Your first transfer](https://github.com/evolutionlabs-core/beerus/wiki/Your-first-transfer) shows the same steps with their output.
 
 ## What you can do
 
