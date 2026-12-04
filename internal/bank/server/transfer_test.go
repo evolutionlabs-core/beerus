@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evolutionlabs-core/beerus/internal/bank/ledger"
 	"github.com/evolutionlabs-core/beerus/internal/config"
 	"github.com/evolutionlabs-core/beerus/internal/control"
 	"github.com/evolutionlabs-core/beerus/internal/nip"
@@ -63,5 +64,14 @@ func TestTransferRequestsAndRoutes(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+	limit := &ledger.DailyLimitError{Limit: 5000000, Used: 4000000}
+	te := (*control.TransferError)(nil)
+	if !errors.As(PostingError("0000000012", 2000000, limit), &te) {
+		t.Fatal("daily limit: no transfer error")
+	}
+	want := "422 61 daily_limit account 0000000012 has used ₦40,000.00 of its ₦50,000.00 daily limit and ₦20,000.00 was asked for; send ₦10,000.00 or less today"
+	if got := fmt.Sprintf("%d %s %s %s", te.Status, te.Code, te.ErrCode, te.Error()); got != want {
+		t.Errorf("daily limit: %q, want %q", got, want)
 	}
 }

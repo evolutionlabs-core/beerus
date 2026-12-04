@@ -73,7 +73,8 @@ func AccountError(side, nuban string, err error) error {
 	return err
 }
 
-func PostingError(nuban string, err error) error {
+func PostingError(nuban string, amount int64, err error) error {
+	var limit *ledger.DailyLimitError
 	switch {
 	case errors.Is(err, ledger.ErrUnknownAccount):
 		return AccountError("from", nuban, err)
@@ -81,8 +82,8 @@ func PostingError(nuban string, err error) error {
 		return control.Refused(http.StatusUnprocessableEntity, nip.NoFunds, "insufficient_funds", fmt.Errorf("account %s does not have enough money for this transfer and its charges", nuban))
 	case errors.Is(err, ledger.ErrAccountClosed), errors.Is(err, ledger.ErrAccountFrozen), errors.Is(err, ledger.ErrPostNoDebit):
 		return control.Refused(http.StatusUnprocessableEntity, nip.Restricted, "account_restricted", fmt.Errorf("account %s cannot be debited: %w", nuban, err))
-	case errors.Is(err, ledger.ErrDailyLimit):
-		return control.Refused(http.StatusUnprocessableEntity, nip.OverCap, "daily_limit", fmt.Errorf("account %s has reached its daily limit", nuban))
+	case errors.As(err, &limit):
+		return control.Refused(http.StatusUnprocessableEntity, nip.OverCap, "daily_limit", fmt.Errorf("account %s has used %s of its %s daily limit and %s was asked for; send %s or less today", nuban, money.FormatNaira(limit.Used), money.FormatNaira(limit.Limit), money.FormatNaira(amount), money.FormatNaira(max(limit.Limit-limit.Used, 0))))
 	case errors.Is(err, ledger.ErrBalanceCap):
 		return control.Refused(http.StatusUnprocessableEntity, nip.OverCap, "balance_cap", errors.New("the receiving account would hold more than its tier allows, so nothing was debited"))
 	case errors.Is(err, ledger.ErrOverflow):
@@ -144,7 +145,7 @@ func (q Quoter) Quote(ctx context.Context, b *bank.Bank, rt Route, req control.T
 		return res, fmt.Errorf("read balance of %s: %w", req.From, err)
 	}
 	if room, ok := money.AddMinor(bal, sender.OverdraftLimit); ok && room < res.TotalDebit {
-		return res, PostingError(req.From, ledger.ErrInsufficientFunds)
+		return res, PostingError(req.From, req.Amount, ledger.ErrInsufficientFunds)
 	}
 	res.BalanceAfter = bal - res.TotalDebit
 	return res, nil

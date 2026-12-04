@@ -127,7 +127,7 @@ func (s *Sender) internal(ctx context.Context, rt Route, req control.TransferReq
 	}
 	posted, err := b.OwnTransfer(ctx, key, req.From, req.To, req.Amount, req.Narration, res.At)
 	if err != nil {
-		return res, PostingError(req.From, err)
+		return res, PostingError(req.From, req.Amount, err)
 	}
 	if posted.Replayed {
 		res.At = posted.PostedAt.In(clock.Lagos)
@@ -166,7 +166,7 @@ func (s *Sender) external(ctx context.Context, rt Route, req control.TransferReq
 	send := bank.NIPSend{Key: sendKey, From: req.From, Amount: req.Amount, SessionID: prior.SessionID, To: bank.Counterparty{Name: name, AccountNumber: req.To, BankCode: rt.ToCode, BankName: rt.ToName}, At: res.At, NoCharges: req.Closure, Narration: req.Narration}
 	c, err := s.debit(ctx, &send, &body, req.Key)
 	if err != nil {
-		return res, PostingError(req.From, err)
+		return res, PostingError(req.From, req.Amount, err)
 	}
 	res.SessionID = send.SessionID
 	res.Fee, res.VAT, res.StampDuty = c.Fee, c.VAT, c.StampDuty
