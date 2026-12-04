@@ -126,7 +126,7 @@ beerus statement TUNDE_ACCOUNT --bank bank-b
 | Read a customer's accounts from my app | [Connect](https://github.com/evolutionlabs-core/beerus/wiki/Connect) |
 | Save and share a setup | [Setup file](https://github.com/evolutionlabs-core/beerus/wiki/Setup-file) |
 
-`beerus help` lists every command, and `beerus <command> --help` shows its flags.
+`beerus info` prints every address, including each bank's business API. `beerus help` lists every command, and `beerus <command> --help` shows its flags.
 
 ## Documentation
 

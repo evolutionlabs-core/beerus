@@ -156,6 +156,7 @@ func printInfo(c *config.Config) error {
 		fmt.Fprintf(w, "  online banking\t%s\t(database %s)\n", b.URL(), b.Database)
 		if b.APIPort != 0 {
 			fmt.Fprintf(w, "  open banking\t%s\t(used by Connect)\n", b.APIURL())
+			fmt.Fprintf(w, "  business API\t%s\t(beerus business add)\n", b.BusinessURL())
 		}
 	}
 	fmt.Fprintf(w, "Control API\t%s\t(Bearer token in %s)\n", c.ControlURL(), c.Path("control-token"))

@@ -101,6 +101,10 @@ func (b *Bank) APIURL() string {
 	return fmt.Sprintf("http://%s:%d", BankHost(b.ID), b.APIPort)
 }
 
+func (b *Bank) BusinessURL() string {
+	return b.APIURL() + "/business/v1"
+}
+
 func (b *Bank) Style() string {
 	if b.Type == "digital" {
 		return "digital"

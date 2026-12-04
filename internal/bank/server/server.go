@@ -227,7 +227,8 @@ func (s *Server) Book(id string) (Book, error) {
 		return Book{}, ErrBankNotFound
 	}
 	phase, _ := s.Phase()
-	return Book{Name: s.Bank().Name, Phase: phase, Bank: s.books.Load(), Enrol: s.Enrol, Send: s.sender}, nil
+	b := s.Bank()
+	return Book{Name: b.Name, Phase: phase, BusinessURL: b.BusinessURL(), Bank: s.books.Load(), Enrol: s.Enrol, Send: s.sender}, nil
 }
 
 func (s *Server) Empty() bool {
