@@ -32,7 +32,7 @@ func TestHelp(t *testing.T) {
 		{[]string{"bank", "nope"}, "usage: beerus bank list|create|suspend|resume|close|purge"},
 		{[]string{"deposit", "--bank", "bank-c", "--amount", "1"}, "missing <nuban>; usage: beerus deposit <nuban> --amount NAIRA [options]"},
 		{[]string{"deposit", "--to", "0000000018", "--amount", "1", "--bank", "bank-c"}, "flag provided but not defined: -to; usage: beerus deposit <nuban> --amount NAIRA [options]"},
-		{[]string{"nip", "name-enquiry", "000001"}, "missing <nuban>; usage: beerus nip name-enquiry <bank_code> <nuban> [options]"},
+		{[]string{"nip", "name-enquiry", "000001"}, "missing <nuban>; usage: beerus nip name-enquiry <bank_code> <nuban> [--json] [options]"},
 	} {
 		if err := dispatch(c.args); err == nil || err.Error() != c.want {
 			t.Errorf("beerus %v: got %v, want %q", c.args, err, c.want)
