@@ -115,6 +115,20 @@ beerus statement TUNDE_ACCOUNT --bank bank-b
 
 [Your first transfer](https://github.com/evolutionlabs-core/beerus/wiki/Your-first-transfer) shows the same steps with their output.
 
+## Let your agent run it
+
+Give your coding agent the [Beerus skill](https://github.com/evolutionlabs-core/beerus-skills) and it runs Beerus for you. Ask in plain words and it creates banks, moves money and builds your app against Beerus. It works with Claude Code, OpenCode, Codex, Cursor and other agents.
+
+```bash
+npx skills add evolutionlabs-core/beerus-skills -g
+```
+
+Then ask your agent:
+
+```text
+Create Bank A and Bank B, give Ada ₦50,000 at Bank A, and send ₦10,000 to Tunde at Bank B.
+```
+
 ## What you can do
 
 | I want to | Read |
